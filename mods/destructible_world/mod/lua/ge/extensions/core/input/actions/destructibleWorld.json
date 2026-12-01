@@ -1,0 +1,26 @@
+{
+  "destructibleWorld_toggleWindow": {
+    "cat": "gameplay",
+    "order": 900,
+    "ctx": "tlua",
+    "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.toggleWindow() end",
+    "title": "Destructible World: settings window",
+    "desc": "Open or close the Destructible World settings window"
+  },
+  "destructibleWorld_toggleEnabled": {
+    "cat": "gameplay",
+    "order": 901,
+    "ctx": "tlua",
+    "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.toggleEnabled() end",
+    "title": "Destructible World: enable / disable",
+    "desc": "Turn breakable objects on or off"
+  },
+  "destructibleWorld_repair": {
+    "cat": "gameplay",
+    "order": 902,
+    "ctx": "tlua",
+    "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.resetWorld() end",
+    "title": "Destructible World: repair world",
+    "desc": "Restore every broken or damaged object"
+  }
+}
