@@ -1,0 +1,19 @@
+{
+  "domElement": "<speed-multiplier></speed-multiplier>",
+  "directive": "speedMultiplier",
+  "name": "Speed Multiplier",
+  "description": "A slider that multiplies how fast your vehicle goes, from 1x (stock) to 10x.",
+  "types": [
+    "ui.apps.categories.utility"
+  ],
+  "author": "Speed Multiplier mod",
+  "version": "1.0.0",
+  "css": {
+    "top": "120px",
+    "left": "20px",
+    "width": "300px",
+    "height": "150px",
+    "min-width": "240px",
+    "min-height": "130px"
+  }
+}
