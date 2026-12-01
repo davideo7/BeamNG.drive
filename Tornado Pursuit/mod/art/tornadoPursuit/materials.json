@@ -1,0 +1,19 @@
+{
+  "tpStormWood": {
+    "name": "tpStormWood",
+    "mapTo": "tpStormWood",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.24,
+          0.16,
+          0.09,
+          1
+        ],
+        "roughnessFactor": 0.87
+      }
+    ]
+  }
+}

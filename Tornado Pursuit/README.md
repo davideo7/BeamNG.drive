@@ -24,7 +24,24 @@ Wind applies forces to the soft-body vehicle nodes at different points across th
 
 The default warning is a shared siren. **Fixed warning source** attenuates it from the touchdown point using the closest local player, so both players hear one warning mix. The tornado roar is an independent track whose volume follows the nearest player and funnel.
 
+## Validation
+
+**In BeamNG.drive 0.40.6.0 build 312033 on East Coast USA**
+
+- Loaded the ZIP using an isolated user folder. Checked the cloud buildup, ground contact and dust, rain and fog changes, and restoration of the original weather on despawn.
+- Used a keyboard and a BeamNG virtual controller to create two local seats. Temporary markers acquired different targets and the second marker followed its seat through a switch from the T-Series to a Covet and a vehicle reset. The mounted mod assigned one tornado to each seat in a two-storm batch and when adding a second tornado.
+- Ran a scripted stationary-vortex near miss with a Covet and a T-Series. Both were inside the wind field and moved without a scripted launch. The field response changes with the vehicle and terrain.
+- Placed the custom shed and fences. All three stayed in place with destruction disabled and broke into flying boards under strong wind with destruction enabled.
+
+**Code checks**
+
+- Parsed the Lua, JSON and Collada files and checked the ZIP CRCs. `luajit tests/chase.lua` checks the distance and countdown calculations, independent stat rolls, and the chase target through a change of vehicle.
+
+**Still to verify**
+
+- Physical XInput controller behavior with two people driving, split-screen frame rate on other PCs, and audio balance on shared speakers.
+- Base-game scenery destruction, detached-parts tracking and Storm Chaser versus Escape Driver are outside this release. Tornado condensation and scud are layered particles, so the exact look depends on the level’s sky and rain setup.
+
 ## Source and packaging
 
 `mod/` mirrors the ZIP root. Run `python tools/package_mod.py` from this folder to rebuild the ZIP. `tools/generate_assets.py` regenerates the original particle art, sound and wood models using Python with NumPy, Pillow and SoundFile. The package includes the generated assets and runs without Python or other mods.
-

@@ -1,0 +1,5 @@
+{
+  "bindings": [
+    {"control":"dpov", "action":"tornadoPursuitDavideo7_hold"}
+  ]
+}

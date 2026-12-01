@@ -1,0 +1,6 @@
+{
+  "bindings": [
+    {"control":"alt shift t", "action":"tornadoPursuitDavideo7_panel"},
+    {"control":"alt shift y", "action":"tornadoPursuitDavideo7_clear"}
+  ]
+}

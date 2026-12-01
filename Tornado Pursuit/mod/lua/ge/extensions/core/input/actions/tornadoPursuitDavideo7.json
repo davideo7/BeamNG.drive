@@ -1,0 +1,18 @@
+{
+  "tornadoPursuitDavideo7_hold": {
+    "cat": "menuExtra", "order": 900, "ctx": "tlua", "actionMap": "Normal",
+    "onDown": "if tornadoPursuit_main then tornadoPursuit_main.hold(PLAYER, 1) end",
+    "onUp": "if tornadoPursuit_main then tornadoPursuit_main.hold(PLAYER, 0) end",
+    "title": "Tornado Pursuit mod menu (hold)", "desc": "Hold to open the mod menu, then select Tornado."
+  },
+  "tornadoPursuitDavideo7_panel": {
+    "cat": "menuExtra", "order": 901, "ctx": "tlua", "actionMap": "Normal",
+    "onDown": "if tornadoPursuit_main then tornadoPursuit_main.togglePanel() end",
+    "title": "Tornado Pursuit settings", "desc": "Open the Tornado Pursuit spawn or graphics panel."
+  },
+  "tornadoPursuitDavideo7_clear": {
+    "cat": "menuExtra", "order": 902, "ctx": "tlua", "actionMap": "Normal",
+    "onDown": "if tornadoPursuit_main then tornadoPursuit_main.despawn() end",
+    "title": "Despawn all tornadoes", "desc": "Clear tornadoes and restore the level weather."
+  }
+}
