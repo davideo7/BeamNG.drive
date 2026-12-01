@@ -1,0 +1,19 @@
+{
+  "domElement": "<vehicle-size></vehicle-size>",
+  "directive": "vehicleSize",
+  "name": "Vehicle Size",
+  "description": "A slider that makes your vehicle bigger or smaller, from 0.5x to 5x.",
+  "types": [
+    "ui.apps.categories.utility"
+  ],
+  "author": "Vehicle Size mod",
+  "version": "1.0.0",
+  "css": {
+    "top": "280px",
+    "left": "20px",
+    "width": "300px",
+    "height": "150px",
+    "min-width": "240px",
+    "min-height": "130px"
+  }
+}
