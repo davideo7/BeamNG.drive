@@ -1,5 +1,6 @@
 local M = {}
 local chase = require('ge/extensions/tornadoPursuit/chase')
+local field = require('common/tornadoPursuitWindField')
 local art = '/art/tornadoPursuit/'
 local objects, props = {}, {}
 local serial, nextScatter, nextGust, nextCheck = 0, 0, 0, 0
@@ -55,7 +56,7 @@ end
 
 function M.endLevel() materialLoaded = false end
 
-function M.update(storms, players, dt, density, quality)
+function M.update(storms, players, dt, density, quality, fields)
   local cap = math.floor(density * (quality == 'high' and 28 or quality == 'balanced' and 18 or 9))
   nextScatter, nextGust, nextCheck = nextScatter-dt, nextGust-dt, nextCheck-dt
   for _, s in ipairs(storms) do
@@ -107,20 +108,10 @@ function M.update(storms, players, dt, density, quality)
       remove(item)
       table.remove(objects,i)
     else
-      local force = vec3(0,0,-11)
-      for _, s in ipairs(storms) do
-        if s.age >= s.delay then
-          local offset = item.pos - s.pos
-          local r = math.sqrt(offset.x*offset.x+offset.y*offset.y)
-          local strength = s.settings.wind * math.max(0,1-r/(s.settings.diameter*2.2))
-          if strength > 0 and r > 0.1 and offset.z < 95 then
-            local tangent = vec3(-offset.y*s.spin,offset.x*s.spin,0) / r
-            local inward = vec3(-offset.x,-offset.y,0) / r
-            force = force + (tangent*.59+inward*.15+vec3(0,0,.37))*strength
-          end
-        end
-      end
-      item.velocity = item.velocity * math.max(0, 1-dt*.37) + force*dt
+      local wind, influence = field.sample(item.pos, fields)
+      local drag = .35 + .85*influence
+      local force = wind * drag + vec3(0,0,-9.81)
+      item.velocity = item.velocity * math.max(0, 1-dt*drag) + force*dt
       item.pos = item.pos + item.velocity*dt
       item.groundTimer = item.groundTimer-dt
       if item.groundTimer <= 0 then

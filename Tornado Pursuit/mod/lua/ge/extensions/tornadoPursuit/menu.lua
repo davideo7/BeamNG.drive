@@ -60,6 +60,7 @@ local function spawnForm(mod,s,storms)
   integer(mod,s,'count','Tornadoes to spawn',1,4)
   if s.count > 1 and s.preset == 'Random' then toggle(mod,s,'same','Same Stats') end
   combo(mod,s,'mode','Play mode',{{'escape','Escape Driver'},{'chaser','Storm Chaser'}})
+  combo(mod,s,'motion','Movement',cfg.movements)
   combo(mod,s,'placement','Spawn location',{{'beside','Beside players'},{'distance','At a distance'}})
   if s.placement == 'distance' then slider(mod,s,'miles','Distance from player midpoint',.04,3,'%.2f mi') end
   combo(mod,s,'timing','Touchdown',{{'instant','Instant'},{'fixed','Fixed countdown'},{'range','Random countdown'}})
@@ -68,6 +69,7 @@ local function spawnForm(mod,s,storms)
     integer(mod,s,'earliest','Earliest (seconds)',1,600)
     integer(mod,s,'latest','Latest (seconds)',s.earliest,900)
   end
+  if s.motion == 'straight' then integer(mod,s,'heading','Heading (degrees clockwise from north)',0,359) end
   toggle(mod,s,'wrap','Rain-wrapped storm')
   if im.CollapsingHeader1('Advanced controls') then
     if s.preset == 'Random' then
@@ -77,9 +79,7 @@ local function spawnForm(mod,s,storms)
       slider(mod,s,'wind','Peak wind',20,115,'%.0f m/s')
       slider(mod,s,'travel','Ground travel speed',0,60,'%.0f m/s')
     end
-    combo(mod,s,'motion','Movement',{{'chase','Player Chase'},{'wander','Changing direction'},
-      {'straight','Straight line'},{'stationary','Stationary'}})
-    if s.motion == 'straight' then integer(mod,s,'heading','Heading (degrees clockwise from north)',0,359) end
+
     combo(mod,s,'spin','Spin direction',{{'ccw','Counterclockwise'},{'cw','Clockwise'}})
     integer(mod,s,'duration','Duration (seconds, 0 = unlimited)',0,1200)
     toggle(mod,s,'destruction','Tornado destruction')
@@ -127,6 +127,14 @@ function M.registerRadial(mod, settings, available)
   add('/root/playerVehicle/','Tornado','quickAccess',submenu,'weather')
   add(submenu,'Spawn saved setup','spawn',function() mod.spawn(); return {'hide'} end,'play')
   add(submenu,'Strength preset','presets',submenu..'preset/')
+  add(submenu,'Movement','movement',submenu..'movement/')
+  for _, movement in ipairs(cfg.movements) do
+    local key, label = movement[1], movement[2]
+    add(submenu..'movement/',label,'movement'..key,function()
+      mod.edit('motion',key)
+      return {'goto',submenu}
+    end)
+  end
   add(submenu,'One tornado','one',function() mod.edit('count',1); return {'reload'} end)
   add(submenu,'Two tornadoes','two',function() mod.edit('count',2); return {'reload'} end)
   add(submenu,'Toggle rain wrap','wrap',function() mod.edit('wrap',not settings().wrap); return {'reload'} end)

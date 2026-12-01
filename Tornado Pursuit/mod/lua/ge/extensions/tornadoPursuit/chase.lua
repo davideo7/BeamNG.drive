@@ -6,6 +6,13 @@ local function angleBetween(a, b)
   return math.atan2(b.y - a.y, b.x - a.x)
 end
 
+local function midpoint(players)
+  if #players == 0 then return nil end
+  local center = vec3(0, 0, 0)
+  for _, player in ipairs(players) do center = center + player.pos end
+  return center / #players
+end
+
 function M.players()
   local slots = {0}
   if render_splitScreen and render_splitScreen.getCurrentConfiguration() then
@@ -43,9 +50,7 @@ function M.ground(x, y, z)
 end
 
 function M.create(id, settings, players, active, bearing, distance, delay)
-  local center = vec3(0, 0, 0)
-  for _, player in ipairs(players) do center = center + player.pos end
-  center = center / #players
+  local center = midpoint(players)
   local x, y = center.x + math.cos(bearing) * distance, center.y + math.sin(bearing) * distance
   local xyz = vec3(x, y, M.ground(x, y, center.z))
   local target = settings.motion == 'chase' and M.target(players, active) or nil
@@ -53,8 +58,10 @@ function M.create(id, settings, players, active, bearing, distance, delay)
   for _, player in ipairs(players) do
     if player.slot == target then direction = angleBetween(xyz, player.pos) end
   end
+  if settings.motion == 'midpoint' then direction = angleBetween(xyz, center) end
   return {id = id, settings = settings, pos = xyz, heading = direction, target = target,
     age = 0, delay = delay, wander = direction, nextTurn = 0, groundTimer = 0,
+    vx = 0, vy = 0, speed = 0, targetPosition = settings.motion == 'midpoint' and center or nil,
     phase = math.random() * tau, spin = settings.spin == 'cw' and -1 or 1}
 end
 
@@ -62,21 +69,27 @@ function M.advance(storm, dt, players, active)
   storm.age = storm.age + dt
   local settings = storm.settings
   local desired = storm.heading
-  local target
+  local destination
   if settings.motion == 'chase' then
+    local target
     for _, player in ipairs(players) do
       if player.slot == storm.target then target = player break end
     end
     if target then
       storm.missingTarget = 0
       local velocity = target.vehicle:getVelocity()
-      desired = angleBetween(storm.pos, target.pos + velocity * 0.65)
+      destination = target.pos
+      desired = angleBetween(storm.pos, destination + velocity * 0.65)
       storm.targetVehicle = target.vehicle:getID()
     else
       storm.targetVehicle = nil
       storm.missingTarget = (storm.missingTarget or 0) + dt
       if storm.target == nil or storm.missingTarget > 5 then storm.target = M.target(players, active) end
     end
+  elseif settings.motion == 'midpoint' then
+    destination = midpoint(players)
+    storm.targetPosition = destination
+    if destination then desired = angleBetween(storm.pos, destination) end
   elseif settings.motion == 'wander' then
     if storm.age >= storm.nextTurn then
       storm.nextTurn = storm.age + 6 + math.random() * 12
@@ -84,17 +97,25 @@ function M.advance(storm, dt, players, active)
     end
     desired = storm.wander
   end
-  if storm.age < storm.delay or settings.motion == 'stationary' then return end
+  if storm.age < storm.delay or settings.motion == 'stationary' or (settings.motion == 'midpoint' and not destination) then
+    storm.speed, storm.vx, storm.vy = 0, 0, 0
+    return
+  end
   local turn = (desired - storm.heading + pi) % tau - pi
   local maxTurn = 0.63 * dt
   storm.heading = storm.heading + math.max(-maxTurn, math.min(maxTurn, turn))
   local speed = settings.travel
-  if target then
-    local dx, dy = target.pos.x - storm.pos.x, target.pos.y - storm.pos.y
-    speed = math.min(speed, math.sqrt(dx * dx + dy * dy) * 1.2)
+  if destination then
+    local dx, dy = destination.x - storm.pos.x, destination.y - storm.pos.y
+    local distance = math.sqrt(dx * dx + dy * dy)
+    speed = math.min(speed, distance * 1.2)
+    -- Slow the advance while turning back toward a target that passed the funnel.
+    speed = speed * (0.2 + 0.8 * math.max(0, math.cos(turn)))
   end
-  storm.pos.x = storm.pos.x + math.cos(storm.heading) * speed * dt
-  storm.pos.y = storm.pos.y + math.sin(storm.heading) * speed * dt
+  storm.speed = math.min(speed, storm.speed + 12 * dt)
+  storm.vx, storm.vy = math.cos(storm.heading) * storm.speed, math.sin(storm.heading) * storm.speed
+  storm.pos.x = storm.pos.x + storm.vx * dt
+  storm.pos.y = storm.pos.y + storm.vy * dt
   storm.groundTimer = storm.groundTimer - dt
   if storm.groundTimer <= 0 then
     storm.groundTimer = 0.18

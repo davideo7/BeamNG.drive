@@ -51,4 +51,33 @@ vehicles[target] = vehicle(118,400,200)
 for _ = 1, 30 do chase.advance(active[1],.1,chase.players(),active) end
 assert(active[1].pos.x<x and active[1].age>active[1].delay and active[1].pos.z==12)
 
-print('Preset, distance, timing and independent seat tracking checks passed.')
+local midpointSettings = config.sanitize({motion='midpoint', travel=20})
+assert(midpointSettings.motion=='midpoint' and config.sanitize().motion=='chase')
+vehicles[0], vehicles[1] = vehicle(31,-40,10), vehicle(51,20,30)
+local middle = chase.create(3,midpointSettings,chase.players(),active,0,100,1)
+assert(middle.target==nil and middle.pos.x==90 and middle.targetPosition.x==-10 and middle.targetPosition.y==20)
+chase.advance(middle,.2,chase.players(),active)
+assert(middle.pos.x==90 and middle.vx==0)
+vehicles[1] = vehicle(81,80,70)
+chase.advance(middle,1,chase.players(),active)
+assert(middle.targetPosition.x==20 and middle.targetPosition.y==40 and middle.pos.x<90)
+vehicles[0] = nil
+chase.advance(middle,.1,chase.players(),active)
+assert(middle.targetPosition.x==80 and middle.targetPosition.y==70)
+vehicles[1] = nil
+local x, y = middle.pos.x, middle.pos.y
+chase.advance(middle,.1,chase.players(),active)
+assert(middle.targetPosition==nil and middle.pos.x==x and middle.pos.y==y)
+
+local field = require('common/tornadoPursuitWindField')
+local stormWind = {x=0,y=0,z=0,radius=50,limitSquared=275^2,wind=68,spin=1,
+  gust=.92,gustX=0,gustY=0,vx=0,vy=0}
+local still = field.sample(vec3(0,-40,0),{stormWind})
+assert(still.x>0 and still.y>0 and still.z>0)
+stormWind.vx=20
+local advancing = field.sample(vec3(0,-40,0),{stormWind})
+assert(advancing.x>still.x and advancing.y==still.y)
+local outside, influence = field.sample(vec3(276,0,0),{stormWind})
+assert(influence==0 and outside.x==0 and outside.y==0 and outside.z==0)
+
+print('Preset, distance, timing, independent chase, midpoint tracking and shared wind checks passed.')

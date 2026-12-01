@@ -11,9 +11,12 @@ local defaults = {preset='EF3', diameter=112, wind=68, travel=20, count=1, same=
 local ranges = {diameter={20,320}, wind={20,115}, travel={0,60}, count={1,4}, heading={0,359},
   miles={0.04,3}, countdown={1,600}, earliest={1,600}, latest={1,900}, duration={0,1200},
   debris={0,1}, sirenVolume={0,1}, roarVolume={0,1}}
-local enums = {preset=M.presets, motion={'chase','wander','straight','stationary'},
+M.movements = {{'chase','Player Chase'}, {'midpoint','Player Midpoint'},
+  {'wander','Changing direction'}, {'straight','Straight line'}, {'stationary','Stationary'}}
+local enums = {preset=M.presets, motion={},
   placement={'beside','distance'}, timing={'instant','fixed','range'}, spin={'ccw','cw'},
   siren={'shared','positional','off'}, mode={'escape','chaser'}, quality={'high','balanced','low'}}
+for i, movement in ipairs(M.movements) do enums.motion[i] = movement[1] end
 
 function M.clamp(value, lo, hi) return math.max(lo, math.min(hi, value)) end
 function M.smooth(value)

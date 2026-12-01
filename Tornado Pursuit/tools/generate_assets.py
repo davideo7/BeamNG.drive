@@ -34,9 +34,10 @@ def puff(name, warm):
 def particle_data():
     definitions = {'tpEmitterNode': {'class': 'ParticleEmitterNodeData', 'timeMultiple': 1}}
     family = {
-        'Funnel': ([14, 23, 38, 60, 90, 135, 190, 265], (.33, .36, .38), .48, 1160, 70, False),
-        'Scud': ([60, 95, 145, 215, 320], (.34, .37, .39), .42, 1940, 95, False),
+        'Funnel': ([14, 23, 38, 60, 90, 135, 190, 265], (.50, .54, .57), .34, 1160, 70, False),
+        'Scud': ([60, 95, 145, 215, 320], (.49, .53, .56), .31, 1940, 95, False),
         'Dust': ([11, 21, 35, 53, 82, 118], (.39, .37, .34), .36, 1250, 96, True),
+        'Spray': ([11, 21, 35, 53, 82, 118], (.67, .72, .75), .26, 900, 96, False),
     }
     for kind, (sizes, color, opacity, life, period, dusty) in family.items():
         for i, size in enumerate(sizes, 1):
@@ -57,7 +58,7 @@ def particle_data():
             }
     for name, data in definitions.items():
         data['name'] = name
-    (ART / 'storm.datablocks.json').write_text(json.dumps(definitions, indent=2) + '\n', encoding='utf-8')
+    (ART / 'storm.datablocks.json').write_text(json.dumps(definitions, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 def audio():

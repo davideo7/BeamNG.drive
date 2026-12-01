@@ -4,8 +4,40 @@ local art = '/art/tornadoPursuit/'
 local tau = math.pi * 2
 local serial = 0
 local previous, weatherTimer, loadedLevel
+local lastIntensity, lastWrap, lastAltitude
+local waterSurfaces
 local renderQuality = {high={21,3,32,10,1/36}, balanced={16,2,23,7,1/26}, low={12,1,13,4,1/18}}
 local sizes = {Funnel={14,23,38,60,90,135,190,265}, Scud={60,95,145,215,320}, Dust={11,21,35,53,82,118}}
+
+sizes.Spray = sizes.Dust
+
+local function surfaceUnder(pos)
+  if not waterSurfaces then
+    waterSurfaces = {}
+    for _, class in ipairs({'WaterPlane','WaterBlock'}) do
+      for _, name in ipairs(scenetree.findClassObjects(class) or {}) do
+        local water = scenetree.findObject(name)
+        if water then
+          local box = class == 'WaterBlock' and water:getWorldBox()
+          waterSurfaces[#waterSurfaces+1] = {z=water:getPosition().z,
+            min=box and vec3(box.minExtents), max=box and vec3(box.maxExtents)}
+        end
+      end
+    end
+  end
+  local surface
+  for _, w in ipairs(waterSurfaces) do
+    if w.z > pos.z+.2 and (not w.min or
+        (pos.x >= w.min.x and pos.x <= w.max.x and pos.y >= w.min.y and pos.y <= w.max.y)) then
+      surface = math.max(surface or w.z, w.z)
+    end
+  end
+  return surface
+end
+
+local function cloudHeight(radius)
+  return cfg.clamp(235 + radius * 2.10, 280, 560)
+end
 
 local function registerDefinitions()
   local data = jsonReadFile(art .. 'storm.datablocks.json')
@@ -87,15 +119,16 @@ function M.weather(storms, dt)
       previous = nil
     end
     weatherTimer = 0
+    lastIntensity, lastWrap, lastAltitude = nil, nil, nil
     return
   end
   if not previous then
     previous = {
-      clouds = fields('CloudLayer', {coverage=0.98, altitudeKm=0.54, windSpeed=2.4,
-        cirrusDensity=0.54, cirrusCoverage=0.83, baseColor={0.30,0.34,0.39,1}, exposure=0.67}),
-      sky = fields('ScatterSky', {shadowSoftness=0.88, flareScale=0, sunScale={0.27,0.31,0.37,1},
-        atmoSunIrradiance={0.36,0.42,0.47}, skyBrightness=13}),
-      fog = fields('LevelInfo', {fogColor={0.32,0.36,0.43,1}, fogDensity=0.0052, fogAtmosphereHeight=270}),
+      clouds = fields('CloudLayer', {coverage=0.98, altitudeKm=0.50, windSpeed=2.4,
+        cirrusDensity=0.54, cirrusCoverage=0.83, baseColor={0.27,0.31,0.36,1}, exposure=0.64}),
+      sky = fields('ScatterSky', {shadowSoftness=0.88, flareScale=0, sunScale={0.24,0.28,0.34,1},
+        atmoSunIrradiance={0.36,0.42,0.49}, skyBrightness=12}),
+      fog = fields('LevelInfo', {fogColor={0.26,0.32,0.39,1}, fogDensity=0.0052, fogAtmosphereHeight=270}),
       rain = fields('Precipitation', {numDrops=1300}),
     }
     weatherTimer = 0
@@ -103,16 +136,29 @@ function M.weather(storms, dt)
   weatherTimer = weatherTimer - dt
   if weatherTimer > 0 then return end
   weatherTimer = 0.30
-  local intensity, wrap = 0, 0
+  local intensity, wrap, altitude = 0, 0, 0
   for _, s in ipairs(storms) do
     local progress = s.delay <= 0 and 1 or cfg.smooth((s.age + 0.1)/math.min(s.delay, 48))
     local strength = s.delay <= 0 and 1 or (0.18 + 0.82 * progress)
     intensity = math.max(intensity, strength)
+    altitude = altitude + s.pos.z + cloudHeight(s.settings.diameter*.5) + 38
     if s.settings.wrap then wrap = math.max(wrap, strength) end
   end
-  for _, entry in ipairs(previous.fog) do entry.goal.fogDensity = 0.0019 + 0.0075 * wrap end
-  for _, entry in ipairs(previous.rain) do entry.goal.numDrops = 95 + 1205 * wrap end
-  for _, group in pairs(previous) do blendFields(group, intensity) end
+  -- Quantize cloud-base height so gradual elevation changes do not rebuild the weather every frame.
+  altitude = cfg.clamp(math.floor(altitude/#storms/75 + .5)*.075, .30, 2.6)
+  local lightChanged = intensity ~= lastIntensity
+  if lightChanged then blendFields(previous.sky, intensity) end
+  if lightChanged or altitude ~= lastAltitude then
+    for _, entry in ipairs(previous.clouds) do entry.goal.altitudeKm = altitude end
+    blendFields(previous.clouds, intensity)
+  end
+  if lightChanged or wrap ~= lastWrap then
+    for _, entry in ipairs(previous.fog) do entry.goal.fogDensity = .00145 + .00795 * wrap end
+    for _, entry in ipairs(previous.rain) do entry.goal.numDrops = 95 + 1205 * wrap end
+    blendFields(previous.fog, intensity)
+    blendFields(previous.rain, intensity)
+  end
+  lastIntensity, lastWrap, lastAltitude = intensity, wrap, altitude
 end
 
 local function makeEmitter(kind, size, p)
@@ -137,18 +183,59 @@ function M.remove(storm)
   for _, slot in pairs(storm.emitters or {}) do
     if slot.object and scenetree.findObjectById(slot.id) then slot.object:delete() end
   end
-  storm.emitters, storm.fxClock, storm.fxQuality = nil, nil, nil
+  storm.emitters, storm.fxClock, storm.fxQuality, storm.fxLayout = nil, nil, nil, nil
 end
 
-local function place(storm, index, kind, size, x, y, z)
+local function place(storm, index, kind, size, point, x, y, z)
   local slot = storm.emitters[index]
-  local position = vec3(x, y, z)
-  if not slot then
-    local object = makeEmitter(kind, size, position)
-    if object then storm.emitters[index] = {object=object, id=object:getId()} end
-  else
-    slot.object:setPosition(position)
+  if slot and slot.kind ~= kind then
+    slot.object:delete()
+    storm.emitters[index], slot = nil, nil
   end
+  if slot then
+    -- Skip sub-metre movements of the high cloud nodes; particle emission continues at full rate.
+    local dx, dy, dz = x-slot.x, y-slot.y, z-slot.z
+    local threshold = kind == 'Scud' and .32 or .10
+    if dx*dx+dy*dy+dz*dz < threshold*threshold then return end
+    point:set(x, y, z)
+    slot.object:setPosition(point)
+    slot.x, slot.y, slot.z = x, y, z
+  else
+    point:set(x, y, z)
+    local object = makeEmitter(kind, size, point)
+    if object then storm.emitters[index] = {object=object, id=object:getId(), kind=kind, x=x, y=y, z=z} end
+  end
+end
+
+local function buildLayout(storm, q)
+  local radius = storm.settings.diameter*.5
+  local cloud = cloudHeight(radius)
+  local layout = {radius=radius, cloud=cloud, layers={}, bank={}, dust={}, point=vec3()}
+  for i = 0, q[1]-1 do
+    local u = i/(q[1]-1)
+    local width = radius*(.19 + .78*u^1.15 + 1.32*u^8)*(1+.19*math.sin(i*.91+storm.phase))
+    local layer = {u=u, height=u*cloud, width=width, tilt=u^1.35*radius,
+      phase=storm.phase + u*3.8 + math.sin(i*1.71)*.62, spin=1.01+.46*(1-u),
+      wobble=math.min(9,radius*.23)*math.min(1,u*8), arms={}}
+    for arm = 0, q[2]-1 do
+      local edge = arm == q[2]-1 and q[2]>1
+      layer.arms[#layer.arms+1] = {
+        phase=arm*tau/q[2] + .25*math.cos(i*2.3+arm),
+        orbit=edge and .68 or .40,
+        size=math.max(cloud/q[1]*1.91,width*(edge and .97 or 1.38))}
+    end
+    layout.layers[#layout.layers+1] = layer
+  end
+  local spread = 51 + cfg.clamp(radius*.68, 12, 68)
+  for i = 1, q[3] do
+    local ring = math.sqrt(i/q[3])
+    layout.bank[i] = {phase=i*2.39996, ripple=i*3.4, orbit=spread*ring, rise=-5+cfg.smooth(ring)*25,
+      size=116+radius*1.9}
+  end
+  for i = 1, q[4] do
+    layout.dust[i] = {phase=i*2.39996, spin=1.1+.21*i, size=math.max(13,radius*(.50+.31*math.sin(i*2.1)^2))}
+  end
+  return layout
 end
 
 function M.render(s, dt, quality, players)
@@ -157,16 +244,22 @@ function M.render(s, dt, quality, players)
     if not loadedLevel then log('E', 'tornadoPursuit', 'Storm particle definitions could not be registered.') end
   end
   if not loadedLevel then return end
+  local q = renderQuality[quality]
   if s.fxQuality ~= quality then
     M.remove(s)
     s.fxQuality, s.emitters, s.fxClock = quality, {}, 0
+    s.fxLayout = buildLayout(s, q)
   end
-  local q = renderQuality[quality]
   s.fxClock = s.fxClock - dt
   if s.fxClock > 0 then return end
   s.fxClock = q[5]
-  local t, pos, radius = s.age, s.pos, s.settings.diameter * 0.5
-  local cloud = cfg.clamp(235 + radius * 2.10, 280, 560)
+  local layout = s.fxLayout
+  local t, pos, radius, cloud, point = s.age, s.pos, layout.radius, layout.cloud, layout.point
+  if not layout.surfaceAt or t >= layout.surfaceAt then
+    layout.surfaceAt = t+.35
+    layout.waterZ = surfaceUnder(pos)
+  end
+  local baseZ = layout.waterZ or pos.z
   local lowering = s.delay == 0 and 1 or cfg.smooth((t - math.max(0,s.delay-20))/math.min(20,s.delay))
   local bottom = (1-lowering) * (cloud-16)
   if s.settings.wrap then
@@ -176,46 +269,55 @@ function M.render(s, dt, quality, players)
     bottom = math.max(bottom, curtain*cloud*1.15)
   end
   local n = 0
-  for i = 0, q[1]-1 do
-    local u = i/(q[1]-1)
-    local level = u*cloud
-    for arm = 0, q[2]-1 do
-      n = n+1
-      if level >= bottom - cloud/q[1] then
-        local sway = u * radius * (0.75 + .25*math.sin(s.phase+t*.19))
-        local centerX = math.sin(u*4.9+t*.14+s.phase)*sway - math.cos(s.heading)*u^1.4*radius*.86
-        local centerY = math.cos(u*3.9+t*.17+s.phase)*sway*.73 - math.sin(s.heading)*u^1.4*radius*.86
-        local width = radius * (0.22 + 0.77*u^0.92 + 1.46*u^7) * (1+.13*math.sin(i*1.1+s.phase))
-        local a = s.phase + s.spin*t*(.87+0.65*(1-u)) + u*4.6 + arm*tau/q[2] + math.sin(i*2.17)*.52
-        local orbit = width * (0.47 + math.sin(a*1.8+u*9)*0.22)
-        local wobble = math.sin(a + i*1.97) * math.min(9, radius*.23) * math.min(1,u*8)
-        local particleWidth = math.max(cloud/q[1]*2.02, width*(1.20+.17*math.sin(i*3.1+arm*2)))
-        place(s, n, 'Funnel', particleWidth, pos.x+centerX+math.cos(a)*orbit,
-          pos.y+centerY+math.sin(a)*orbit, pos.z+level+wobble+2)
-      elseif s.emitters[n] then
-        s.emitters[n].object:delete()
-        s.emitters[n] = nil
+  local hx, hy = math.cos(s.heading), math.sin(s.heading)
+  local waveX, waveY = s.phase+t*.14, s.phase+t*.17
+  local wave = .75+.25*math.sin(s.phase+t*.19)
+  local sway = radius*wave
+  local drift = .53 + .014*s.speed
+  local spinTime = t*s.spin
+  local cutoff = bottom-cloud/q[1]
+  for _, layer in ipairs(layout.layers) do
+    if layer.height >= cutoff then
+      local u = layer.u
+      local centerX = pos.x + math.sin(u*4.9+waveX)*u*sway - hx*layer.tilt*drift
+      local centerY = pos.y + math.cos(u*3.9+waveY)*u*sway*.73 - hy*layer.tilt*drift
+      local phase = layer.phase + spinTime*layer.spin
+      for _, arm in ipairs(layer.arms) do
+        n = n+1
+        local a = phase+arm.phase
+        local orbit = layer.width*(arm.orbit+.19*math.sin(a*1.8+u*9))
+        local wobble = math.sin(a+layer.phase)*layer.wobble
+        place(s, n, 'Funnel', arm.size, point, centerX+math.cos(a)*orbit, centerY+math.sin(a)*orbit, baseZ+layer.height+wobble+2)
+      end
+    else
+      for _ = 1, q[2] do
+        n = n+1
+        if s.emitters[n] then
+          s.emitters[n].object:delete()
+          s.emitters[n] = nil
+        end
       end
     end
   end
-  for i = 1, q[3] do
+  -- The low wall cloud is broad across the storm's path and overlaps the widest part of the funnel.
+  local bankX = pos.x+math.sin(4.9+waveX)*sway-hx*radius*drift
+  local bankY = pos.y+math.cos(3.9+waveY)*sway*.73-hy*radius*drift
+  for _, wisp in ipairs(layout.bank) do
     n = n+1
-    local a = i*2.39996 + t*0.085*s.spin
-    local ring = math.sqrt(i/q[3])
-    local spread = 39 + cfg.clamp(radius*.61,12,59)
-    local height = cloud+5 + cfg.smooth(ring)*24 + math.sin(i*3.4+t*.37)*7 + (1-lowering)*12
-    local bankX, bankY = -math.cos(s.heading)*radius*.74, -math.sin(s.heading)*radius*.74
-    place(s, n, 'Scud', 125+radius*1.9, pos.x+bankX+math.cos(a)*spread*ring*1.15,
-      pos.y+bankY+math.sin(a)*spread*ring*.78, pos.z+height)
+    local a = wisp.phase+spinTime*.068
+    local along = math.cos(a)*wisp.orbit*.67
+    local cross = math.sin(a)*wisp.orbit*1.48
+    local height = cloud+wisp.rise+math.sin(wisp.ripple+t*.28)*8+(1-lowering)*12
+    place(s, n, 'Scud', wisp.size, point, bankX+hx*along-hy*cross, bankY+hy*along+hx*cross, baseZ+height)
   end
   if t >= s.delay and bottom < cloud*.24 then
-    for i = 1, q[4] do
+    local groundFX = layout.waterZ and 'Spray' or 'Dust'
+    for i, dust in ipairs(layout.dust) do
       n = n+1
-      local a = i*2.39996 + t*(1.1+.21*i)*s.spin
-      local orbit = radius * (0.44+0.8*math.sin(i*1.8+t*.27)^2)
+      local a = dust.phase+spinTime*dust.spin
+      local orbit = radius*(.44+.8*math.sin(i*1.8+t*.27)^2)
       local z = 1.4+radius*.14*(1+math.sin(t*.9+i))
-      place(s, n, 'Dust', math.max(13, radius*(.50+.31*math.sin(i*2.1)^2)), pos.x+math.cos(a)*orbit,
-        pos.y+math.sin(a)*orbit, pos.z+z)
+      place(s, n, groundFX, dust.size, point, pos.x+math.cos(a)*orbit, pos.y+math.sin(a)*orbit, baseZ+z)
     end
   else
     for i = n+1, n+q[4] do
@@ -227,6 +329,6 @@ function M.render(s, dt, quality, players)
   end
 end
 
-function M.endLevel() loadedLevel = nil end
+function M.endLevel() loadedLevel, waterSurfaces = nil, nil end
 
 return M

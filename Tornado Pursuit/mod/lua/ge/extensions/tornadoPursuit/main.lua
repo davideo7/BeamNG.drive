@@ -14,7 +14,7 @@ local available = true
 local settings, storms, held, windVehicles = cfg.sanitize(), {}, {}, {}
 local nextId, windTimer, hudTimer, saveTimer = 0, 0, 0, nil
 local cap = 4
-local worldElapsed = 0
+local worldElapsed, windFields = 0, {}
 
 local function notify(text, seconds)
   ui_message(text, seconds or 4, 'tornadoPursuit')
@@ -37,28 +37,30 @@ function M.selectPreset(name)
   saveTimer = .55
 end
 
-local function setWind(vehicle, fields)
-  local id = vehicle:getID()
-  if not fields then
-    if windVehicles[id] then vehicle:queueLuaCommand('if tornadoPursuitWind then tornadoPursuitWind.setField(nil) end') end
-    return
-  end
-  local packet = serialize(fields)
-  vehicle:queueLuaCommand('if not tornadoPursuitWind then extensions.load("tornadoPursuitWind") end; if tornadoPursuitWind then tornadoPursuitWind.setField('..packet..') end')
+local function clearVehicleWind(vehicle)
+  vehicle:queueLuaCommand('if tornadoPursuitWind then tornadoPursuitWind.setField(nil) end')
 end
 
 local function clearWind()
   for id in pairs(windVehicles) do
     local vehicle = getObjectByID(id)
-    if vehicle then setWind(vehicle) end
+    if vehicle then clearVehicleWind(vehicle) end
   end
-  windVehicles, windTimer = {}, 0
+  windVehicles, windFields, windTimer = {}, {}, 0
 end
 
-local function stormField(storm, gustSeed)
-  local c, s = storm.pos, storm.settings
-  local gust = .91 + .12*math.sin(storm.age*2.4+storm.phase) + .10*math.sin(storm.age*5.3+gustSeed*.3)
-  return {x=c.x, y=c.y, z=c.z, radius=s.diameter*.5, wind=s.wind, spin=storm.spin, gust=gust}
+local function collectWindFields()
+  table.clear(windFields)
+  for _, storm in ipairs(storms) do
+    if storm.age >= storm.delay then
+      local c, s = storm.pos, storm.settings
+      local r, phase = s.diameter*.5, storm.age*.82 + storm.phase
+      windFields[#windFields+1] = {x=c.x, y=c.y, z=c.z, radius=r, wind=s.wind, spin=storm.spin,
+        limitSquared=(r*5.5)^2, vx=storm.vx, vy=storm.vy, destruction=s.destruction,
+        gust=.92+.13*math.sin(storm.age*2.4+storm.phase),
+        gustX=.12*math.cos(phase), gustY=.12*math.sin(phase)}
+    end
+  end
 end
 
 function M.getDestructibleWorld()
@@ -75,31 +77,40 @@ local function pushWorldWind(dt)
   worldElapsed = worldElapsed + dt
   if worldElapsed < WORLD_WIND_INTERVAL then return end
   local fields = {}
-  for _, storm in ipairs(storms) do
-    if storm.settings.destruction and storm.age >= storm.delay then
-      fields[#fields+1] = stormField(storm, storm.id)
-    end
+  for _, f in ipairs(windFields) do
+    if f.destruction then fields[#fields+1] = f end
   end
   if #fields > 0 then world.applyWind(fields, field.sample, worldElapsed) end
   worldElapsed = 0
 end
 
 local function pushWind()
-  local nextVehicles = {}
+  collectWindFields()
+  if #windFields == 0 then
+    if next(windVehicles) then clearWind() end
+    return
+  end
+  local nextVehicles, packets, fields = {}, {}, {}
   for _, vehicle in ipairs(getAllVehicles()) do
     local p, id = vehicle:getPosition(), vehicle:getID()
-    local packet = {}
-    for _, storm in ipairs(storms) do
-      if storm.age >= storm.delay then
-        local c, s = storm.pos, storm.settings
-        local r = s.diameter * .5
-        local dx, dy = p.x-c.x, p.y-c.y
-        if dx*dx+dy*dy < (r*5.5+10)^2 and math.abs(p.z-c.z) < 230 then
-          packet[#packet+1] = stormField(storm, id)
-        end
+    local mask = 0
+    table.clear(fields)
+    for i, f in ipairs(windFields) do
+      local dx, dy = p.x-f.x, p.y-f.y
+      if dx*dx+dy*dy < (f.radius*5.5+10)^2 and math.abs(p.z-f.z) < 230 then
+        fields[#fields+1] = f
+        mask = mask + 2^(i-1)
       end
     end
-    if #packet > 0 then nextVehicles[id] = true; setWind(vehicle, packet) else setWind(vehicle) end
+    if mask > 0 then
+      if not packets[mask] then
+        packets[mask] = 'if not tornadoPursuitWind then extensions.load("tornadoPursuitWind") end; if tornadoPursuitWind then tornadoPursuitWind.setField('..serialize(fields)..') end'
+      end
+      nextVehicles[id] = true
+      vehicle:queueLuaCommand(packets[mask])
+    elseif windVehicles[id] then
+      clearVehicleWind(vehicle)
+    end
   end
   windVehicles = nextVehicles
 end
@@ -198,9 +209,9 @@ local function onUpdate(dtReal, dtSim)
   if #storms == 0 and expired > 0 then M.despawn(true); return end
   visuals.weather(storms, dt)
   audio.update(storms, players, settings, dtReal)
-  debris.update(storms, players, dt, settings.debris, settings.quality)
   windTimer = windTimer - dt
   if windTimer <= 0 then windTimer = .05; pushWind() end
+  debris.update(storms, players, dt, settings.debris, settings.quality, windFields)
   pushWorldWind(dt)
   hudTimer = hudTimer - dt
   if hudTimer <= 0 then
@@ -219,7 +230,9 @@ end
 function M.getStatus()
   local entries = {}
   for _, storm in ipairs(storms) do
+    local target = storm.targetPosition
     entries[#entries+1] = {id=storm.id, player=storm.target, vehicle=storm.targetVehicle,
+      motion=storm.settings.motion, targetPosition=target and {x=target.x,y=target.y,z=target.z},
       x=storm.pos.x, y=storm.pos.y, z=storm.pos.z, age=storm.age, delay=storm.delay,
       diameter=storm.settings.diameter, wind=storm.settings.wind, travel=storm.settings.travel,
       emitters=tableSize(storm.emitters or {}), wrap=storm.settings.wrap}
