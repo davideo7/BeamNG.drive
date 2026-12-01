@@ -1,0 +1,19 @@
+{
+  "domElement": "<fillable-trunk></fillable-trunk>",
+  "directive": "fillableTrunk",
+  "name": "Fillable Trunk",
+  "description": "Fill your trunk with sand, water, bowling balls, gunpowder, Orbeez and more. The load changes the car's weight and handling.",
+  "types": [
+    "ui.apps.categories.utility"
+  ],
+  "author": "Fillable Trunk mod",
+  "version": "1.0.0",
+  "css": {
+    "top": "440px",
+    "left": "20px",
+    "width": "320px",
+    "height": "225px",
+    "min-width": "260px",
+    "min-height": "215px"
+  }
+}
