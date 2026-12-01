@@ -30,8 +30,9 @@ collision geometry once nearby vehicles clear them. **Repair world** removes
 both pieces and restores the standing tree.
 
 On East Coast USA, a tornado lifted a Covet from the road into a naturally
-placed 8.95 m Douglas fir. The vehicle struck at 14.3 m/s, broke the trunk
-2.80 m above the ground and sent the upper section past horizontal. Direct
+placed 8.95 m Douglas fir. The vehicle struck at 14.4 m/s, broke the trunk
+2.80 m above the ground and sent the upper section past horizontal. The
+standing mesh measured 25 cm across near the break. Direct
 wind damage to scenery was switched off for that take.
 
 This works with Destructible World installed on its own. In a standalone
@@ -50,7 +51,9 @@ and [NWS hardwood indicators](https://www.weather.gov/images/oun/efscale/Tree-Ha
 
 The fallen crown keeps the stock tree's foliage and levels of detail. The
 mod shortens its upper mesh and adds original fractured wood at the exposed
-ends. Distant clusters represented by one mesh use whole-asset toppling.
+ends. It measures the native stem across two axes before removing the tree.
+When a map provides no usable cross-section, tree height supplies a bounded
+width estimate. Distant clusters represented by one mesh use whole-asset toppling.
 Trees and their pieces respect the debris cap and lifetime.
 
 ## Bigger vehicles hit harder

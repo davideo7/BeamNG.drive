@@ -157,12 +157,29 @@ from 73 to 91. Full-map collision rebuilds still caused hitches, with a median
 
 - With direct wind damage to scenery disabled, the tornado lifted a Covet into
   a naturally placed Douglas fir beside the forest road. Destructible World
-  attributed the trunk snap to the moving car. The impact left a rooted stump
-  and a separate fallen upper section.
+  attributed the 14.4 m/s impact to the moving car. The trunk measured 25 cm
+  across near the break. The 2.80 m stump stayed rooted and the upper section
+  fell 92° onto the forest floor.
 - In Player Chase, one moving tornado kept its target on a yellow Sunburst.
   It lifted three other stock vehicles along the route, a Covet, a Pessima
   and a Pigeon. The Sunburst opened its lead from 97 m to 284 m and was
   travelling at 129 km/h at the end of the take.
+
+**Matched performance test with the tree-fracture release**
+
+The same PC rendered East Coast USA at 2560 × 1494 with two fully visible High
+storms. Each used 105 emitters. Both builds used the same camera positions and
+debris setting. The figures are medians of three 12-second runs per mode.
+The earlier airborne-impact figures above were captured at 1280 × 720.
+
+| Local views | Before the performance changes | Tree-fracture release | 99th-percentile frame time, before → after |
+|---|---:|---:|---:|
+| One | 93.6 FPS | 97.3 FPS | 172.5 → 30.0 ms |
+| Two | 47.7 FPS | 66.6 FPS | 214.5 → 175.6 ms |
+
+The earlier build broke a median of 63 map objects in solo and 49 in split-screen.
+The latest run broke 70 in each mode. BeamNG's map-wide collision rebuild can
+still cause a visible pause when many objects break.
 
 **Code checks**
 

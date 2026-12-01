@@ -965,6 +965,29 @@ local function fractureHeight(rec, base, height)
   return clamp(cut,.42,min(4.2,height*.32))
 end
 
+local function measureFractureRadius(rec, root, height, cut)
+  -- A forest datablock's brush radius can include lower branches. Measure the
+  -- standing collision mesh across the stem before removing the original tree.
+  local estimate = min(rec.trunkR or INF,trunkRadius(height))
+  local id = rec.kind == 'static' and rec.id or (forestObj and getObjId(forestObj))
+  if not (id and Engine and Engine.castRay) then return estimate end
+  local origin = vec3(root.x,root.y,root.z+cut*.86)
+  local reach = clamp(estimate*3.5,.65,2.5)
+  local radius
+  for _,axis in ipairs({vec3(1,0,0),vec3(0,1,0)}) do
+    local a,b = origin-axis*reach,origin+axis*reach
+    local left,right = Engine.castRay(a,b,false,false),Engine.castRay(b,a,false,false)
+    if left and right and left.pt and right.pt and getObjId(left.obj)==id and getObjId(right.obj)==id then
+      local low,high = (left.pt-origin):dot(axis),(right.pt-origin):dot(axis)
+      local half = (high-low)*.5
+      if low<.035 and high>-.035 and half>.06 and half<.05+height*.045 then
+        radius = min(radius or INF,half)
+      end
+    end
+  end
+  return radius or estimate
+end
+
 -- rec: broken record, dir: unit horizontal push direction, speed: impact speed (m/s)
 local function startDebris(rec, dir, speed, push)
   push = push or 1
@@ -985,7 +1008,7 @@ local function startDebris(rec, dir, speed, push)
     cut = fractureHeight(rec,root,rec.wmax.z-root.z)
     if cut then
       loadDebrisMaterials()
-      radius = clamp(rec.trunkR or fp.ha,.09,1.2)
+      radius = clamp(rec.fractureRadius or trunkRadius(h),.075,1.2)
       local trunk = spawnClone('/art/destructibleWorld/fracturedStump.dae',root,X0,Y0,Z0,V(radius,radius,cut))
       if trunk then
         stump = {obj=trunk,kind='stump',treePart='stump',sourceKey=rec.key,settled=true,settledAt=0,
@@ -1274,7 +1297,16 @@ end
 
 local function breakObject(rec, dir, speed, push, vehicleId, hitPoint, treeMode)
   if rec.broken then return end
-  ensureFootprint(rec)
+  local fp=ensureFootprint(rec)
+  if rec.cat.trunk then
+    rec.treeFailure,rec.impactPoint=treeMode or 'snap',hitPoint
+    if rec.pos0 and fp.c then
+      local height=rec.wmax.z-rec.wmin.z
+      local root=V(fp.c.x,fp.c.y,clamp(rec.pos0.z,rec.wmin.z,rec.wmin.z+.22*height))
+      local cut=fractureHeight(rec,root,rec.wmax.z-root.z)
+      if cut then rec.fractureRadius=measureFractureRadius(rec,root,height,cut) end
+    end
+  end
   if rec.kind == 'static' then
     rec.savedCollision = getFieldStr(rec.obj, 'collisionType')
     pcall(function() rec.obj:setField('collisionType', 0, 'None') end)
@@ -1291,7 +1323,6 @@ local function breakObject(rec, dir, speed, push, vehicleId, hitPoint, treeMode)
   rec.broken = true
   rec.breakSource, rec.impactVehicle, rec.breakSpeed = vehicleId and 'vehicle' or 'wind', vehicleId, speed
   rec.impactPoint = hitPoint
-  if rec.cat.trunk then rec.treeFailure = treeMode or 'snap' end
   brokenList[#brokenList + 1] = rec
   stats.broken = stats.broken + 1
   if rec.collidable ~= false then collisionDirty = true end
