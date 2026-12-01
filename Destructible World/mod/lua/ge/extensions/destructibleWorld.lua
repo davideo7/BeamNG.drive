@@ -16,10 +16,9 @@
 --     real crash, after a delay proportional to how much of the vehicle's
 --     energy they would absorb. BeamNG's own soft-body physics produces the
 --     vehicle damage and speed loss, which is why it looks and feels right.
---   * Hits that are too weak to break an object still damage it; damage
---     accumulates and leaning objects (poles, signs, fences) visibly lean.
---   * Broken objects become collision-less debris that topples, flies,
---     slides or collapses, then disappears after a configurable time.
+--   * Permanent damage depends on transferred energy and material response.
+--     Rails hinge, timber splinters, glass scatters and masonry can chip.
+--   * Heavy debris can regain collision once it settles clear of vehicles.
 --
 -- Everything that touches engine APIs is wrapped defensively so a missing or
 -- renamed API degrades a feature instead of breaking the game.
@@ -184,7 +183,7 @@ local categoryList = {
     energy = 800, behavior = 'fling', fling = 0.7, flimsy = true },
   { id = 'guardrail', patterns = { 'guardrail', 'guard_rail', 'armco', 'crashbarrier', 'crash_barrier', 'wbeam', 'w_beam', 'w-beam', 'metalbarrier', 'metal_barrier', 'railguard', 'roadrail', 'road_rail', 'safety_rail' },
     energy = 90000, scale = 'length', ref = 4, behavior = 'fling', fling = 0.3, lean = 12 },
-  { id = 'concrete_barrier', patterns = { 'jersey', 'k_rail', 'krail', 'concrete_barrier', 'concretebarrier', 'barrier_concrete', 'roadblock', 'road_block', 'concrete_block', 'ecoblock' },
+  { id = 'concrete_barrier', patterns = { 'jersey', 'k_rail', 'krail', 'concrete_barrier', 'concretebarrier', 'barrier_concrete', 'concrete_road_barrier', 'roadblock', 'road_block', 'concrete_block', 'ecoblock' },
     energy = 250000, scale = 'length', ref = 3, behavior = 'shove', shove = 0.25 },
   { id = 'barrier', patterns = { 'barrier', 'bollard' },
     energy = 40000, behavior = 'shove', shove = 0.3, lean = 8 },
@@ -229,6 +228,35 @@ for _, c in ipairs({ genericSmall, genericMedium, genericTall, genericStructure,
 
 local function lightShellName(name)
   return name:find('shed',1,true) or name:find('shack',1,true) or name:find('kiosk',1,true) or name:find('booth',1,true)
+end
+
+-- Material hints apply only to a matching asset, independent of its parent folder.
+-- The threshold is the share of intact strength that a single impact must actually
+-- transfer before it leaves permanent damage. Fractions are gameplay approximations.
+local construction = {
+  timber = {behavior='topple', yield=.04, transfer=.75, fragment='splinter'},
+  wire = {behavior='hinge', yield=.07, transfer=.50, spanAngle=53, stiffness=1.65},
+  rail = {behavior='hinge', yield=.09, transfer=.50, spanAngle=32},
+  masonry = {yield=.12, transfer=.36, stiffness=2.5, fragment='masonryChip'},
+  concrete = {yield=.16, transfer=.28, stiffness=6, fragment='masonryChip'},
+  barrier = {yield=.14, transfer=.38},
+  glass = {yield=0, transfer=.95, fragment='glassShard'},
+  building = {yield=.12, transfer=.42},
+}
+
+local function materialFor(cat, file)
+  local id = cat.id
+  if id == 'guardrail' then return construction.rail end
+  if id == 'concrete_barrier' then return construction.barrier end
+  if id == 'glass' then return construction.glass end
+  if id == 'fence' then
+    if file:find('chain',1,true) or file:find('wire',1,true) or file:find('mesh',1,true) then return construction.wire end
+    if file:find('wood',1,true) or file:find('picket',1,true) or file:find('timber',1,true) then return construction.timber end
+  elseif cat.structure then
+    if file:find('concrete',1,true) or file:find('reinforced',1,true) then return construction.concrete end
+    if file:find('brick',1,true) or file:find('masonry',1,true) or file:find('stone',1,true) or file:find('cinder',1,true) then return construction.masonry end
+    return construction.building
+  end
 end
 
 -- maxD (optional): largest object dimension, used to skip size-limited categories
@@ -491,6 +519,7 @@ local vehMass = {}
 local vehDims = {}
 local massRequested = {}
 local vehStates = {}
+local motionSamples, skipImpactsUntil = {}, {}
 local collisionDirty = false
 local forestObj, forestData, forestMode
 local forestCache = {}
@@ -504,6 +533,10 @@ local windCategories = {
   traffic_signal=true, sign=true, billboard=true, cone=true, guardrail=true, fence=true,
   glass=true, vegetation=true, pole=true, tree=true, prop=true, heavy_prop=true, structure=true
 }
+
+local function hasWorldChanges()
+  return #brokenList > 0 or #damagedList > 0 or #debrisList > 0
+end
 
 local function gridInsert(rec, minx, miny, maxx, maxy, g)
   g = g or grid
@@ -573,6 +606,13 @@ local function makeStaticRecord(obj)
   if not wmin then return nil end
   local dx, dy, dz = wmax.x - wmin.x, wmax.y - wmin.y, wmax.z - wmin.z
   if max(dx, dy) > settings.maxObjectSize or dz < 0.15 then return nil end
+  -- Turning a fence or wall on the map must not inflate its material volume.
+  local lo,hi = callBox(obj,'getObjBox')
+  if lo then
+    local scale = getScaleVec(obj)
+    local sx,sy,sz = abs((hi.x-lo.x)*scale.x),abs((hi.y-lo.y)*scale.y),abs((hi.z-lo.z)*scale.z)
+    if sx > .001 and sy > .001 and sz > .001 then dx,dy,dz=sx,sy,sz end
+  end
   local name = shape
   local ok, n = pcall(function() return obj:getName() end)
   if ok and n then name = name .. ' ' .. tostring(n) end
@@ -581,12 +621,29 @@ local function makeStaticRecord(obj)
   if not cat then return nil end
   local id = getObjId(obj)
   local file = shape:lower():match('([^/\\]+)$') or ''
+  -- These stock single-post signs have a rendered steel stem at their local
+  -- origin. Some levels use Collision Mesh even though the DAE only has LODs.
+  local streetPost = cat.id == 'sign' and (file == 's_sign_busstop.dae'
+    or (shape:lower():find('/signs_usa/',1,true) and (file == 'sign_stop.dae'
+      or file:match('^sign_speedlimit_%d+%.dae$') or file:match('^sign_bend_%a+%.dae$')
+      or file:match('^sign_chevron_%a+%.dae$'))))
+  local material = materialFor(cat,file)
+  local override = settings.categoryOverrides and settings.categoryOverrides[cat.id]
+  -- An explicit per-category energy is already the requested final base strength.
+  if material and material.stiffness and not (type(override)=='table' and type(override.energy)=='number') then
+    energy = energy*material.stiffness
+  end
   local lightShell = cat.id == 'structure' and max(dx,dy) <= 24 and dz <= 8
     and lightShellName(file)
     and not (file:find('concrete',1,true) or file:find('masonry',1,true) or file:find('brick',1,true))
   return {
     kind = 'static', obj = obj, id = id, key = 's' .. tostring(id), cat = cat, energy = energy,
-    shellBaseEnergy = lightShell and max(cat.min, cat.perM3*dx*dy*dz) or nil,
+    shellBaseEnergy = lightShell and max(cat.min, cat.perM3*dx*dy*dz) or nil, material = material,
+    streetPost = streetPost and true or nil,
+    railTerminal = cat.id == 'guardrail' and file:find('end',1,true) ~= nil,
+    wholeBuilding = cat.id == 'large_structure'
+      or (cat.structure and cat.id ~= 'wall' and dz >= 9 and min(dx,dy) >= 12
+          and not (file:find('panel',1,true) or file:find('facade',1,true) or file:find('roof',1,true))),
     shape = shape, wmin = wmin, wmax = wmax, damage = 0, name = name,
   }
 end
@@ -823,6 +880,8 @@ local function spawnClone(shape, pos, X, Y, Z, scale)
 end
 
 local function removeDebris(d)
+  if d.solid then collisionDirty = true end
+  if d.endCap then deleteObj(d.endCap); d.endCap=nil end
   if d.obj then deleteObj(d.obj) end
   d.obj = nil
   d.dead = true
@@ -849,6 +908,7 @@ local function applyDebrisPose(d)
   rotateDebris(d.Y0, d.axis, c, s, cy, sy, poseY)
   rotateDebris(d.Z0, d.axis, c, s, cy, sy, poseZ)
   setPose(d.obj, posePos, poseX, poseY, poseZ)
+  if d.endCap then setPose(d.endCap,posePos,poseX,poseY,poseZ) end
 end
 
 local function trimDebris()
@@ -862,20 +922,94 @@ local function trimDebris()
   end
 end
 
+local fragmentsLoaded = false
+local function loadDebrisMaterials()
+  if not fragmentsLoaded then
+    if type(loadJsonMaterialsFile) == 'function' then pcall(loadJsonMaterialsFile,'/art/destructibleWorld/main.materials.json') end
+    fragmentsLoaded = true
+  end
+end
+
+local function spawnFragments(rec, point, dir, speed, count)
+  local name = rec.material and rec.material.fragment
+  if not name or #debrisList >= settings.maxDebris then return end
+  loadDebrisMaterials()
+  point = point or rec.windPoint or rec.pos0
+  local lo,hi = rec.wmin,rec.wmax
+  local p = V(clamp(point.x,lo.x,hi.x),clamp(point.y,lo.y,hi.y),clamp(point.z,lo.z+.04,hi.z))
+  local eject = clamp(speed*.11,.7,5)
+  for i=1,min(count,settings.maxDebris-#debrisList) do
+    local a = random()*math.pi*2
+    local x,y = V(cos(a),sin(a),0),V(-sin(a),cos(a),0)
+    local size = .75+random()*.55
+    local obj = spawnClone('/art/destructibleWorld/'..name..'.dae',p,x,y,UP,V(size,size,size))
+    if obj then
+      local vel = V((dir.x*.6+x.x*.8)*eject,(dir.y*.6+x.y*.8)*eject,eject*(.25+random()*.65))
+      debrisList[#debrisList+1] = {obj=obj,kind='fling',fragment=name,pivot=p,offset=V(),axis=y,
+        X0=x,Y0=y,Z0=UP,disp=V(),vel=vel,theta=0,yaw=0,omega=2+random()*4,yawRate=random()*3-1.5,
+        age=0,expire=5,zmin0=p.z-.025,groundZ=lo.z,nextGroundProbe=0,windDrag=name=='splinter' and .85 or nil}
+    end
+  end
+end
+
+local function fractureHeight(rec, base, height)
+  if rec.treeFailure ~= 'snap' or height < 2.5 or rec.collidable == false then return end
+  local file = rec.shape:lower():match('([^/\\]+)$') or ''
+  if file:find('group',1,true) or file:find('blocker',1,true) or file:find('stump',1,true)
+    or file:find('wall',1,true) or file:find('treeline',1,true) then return end
+  local cut = height*(.13+.035*sin(base.x*.09+base.y*.11))
+  if rec.impactPoint then
+    cut = rec.impactPoint.z-base.z
+    if cut < .35 then return end
+  end
+  return clamp(cut,.42,min(4.2,height*.32))
+end
+
 -- rec: broken record, dir: unit horizontal push direction, speed: impact speed (m/s)
 local function startDebris(rec, dir, speed, push)
   push = push or 1
   local fp = ensureFootprint(rec)
   local P0, X0, Y0, Z0 = rec.pos0, rec.X0, rec.Y0, rec.Z0
   if not (P0 and X0) then return end
-  local scale = rec.kind == 'static' and getScaleVec(rec.obj) or rec.scale
-  local obj = spawnClone(rec.shape, P0, X0, Y0, Z0, scale)
-  if not obj then return end
+  if rec.material == construction.glass then
+    spawnFragments(rec,rec.impactPoint,dir,speed,5)
+    return
+  end
   local cat = rec.cat
   local h = max(0.3, rec.wmax.z - rec.wmin.z)
-  local behavior = cat.behavior or 'topple'
-  if behavior == 'fling' and fp.maxDim > 5 then behavior = 'topple' end
   local base = V(fp.c.x, fp.c.y, rec.wmin.z)
+  local scale = rec.kind == 'static' and getScaleVec(rec.obj) or rec.scale
+  local upperOrigin,stump,cut,radius = P0,nil,nil,nil
+  if cat.trunk then
+    local root = V(base.x,base.y,clamp(P0.z,rec.wmin.z,rec.wmin.z+.22*h))
+    cut = fractureHeight(rec,root,rec.wmax.z-root.z)
+    if cut then
+      loadDebrisMaterials()
+      radius = clamp(rec.trunkR or fp.ha,.09,1.2)
+      local trunk = spawnClone('/art/destructibleWorld/fracturedStump.dae',root,X0,Y0,Z0,V(radius,radius,cut))
+      if trunk then
+        stump = {obj=trunk,kind='stump',treePart='stump',sourceKey=rec.key,settled=true,settledAt=0,
+          age=0,solidType='Visible Mesh',pivot=root,cutHeight=cut}
+        local fraction = cut/(rec.wmax.z-root.z)
+        -- Preserve the native crown and its LODs. Shorten its trunk by the section
+        -- left standing, keeping the pre-impact crown height and width at separation.
+        upperOrigin = add(root,add(mul(sub(P0,root),1-fraction),mul(Z0,cut)))
+        scale = V(scale.x,scale.y,scale.z*(1-fraction))
+        base = add(root,mul(Z0,cut))
+      end
+    end
+    rec.treeFailure = stump and 'snap' or 'uproot'
+  end
+  local obj = spawnClone(rec.shape, upperOrigin, X0, Y0, Z0, scale)
+  if not obj then if stump then removeDebris(stump) end;return end
+  local behavior = rec.material and rec.material.behavior or cat.behavior or 'topple'
+  local bendPost = rec.streetPost and rec.breakSource == 'vehicle' and speed < 29
+  if bendPost then behavior = 'topple' end
+  if rec.railTerminal then behavior='shove' end
+  if cat.id == 'wall' and (rec.material == construction.concrete or rec.material == construction.masonry) then behavior = 'topple' end
+  -- A short timber panel can tear free in the wind. Vehicle strikes tip it at its posts.
+  if rec.material == construction.timber and rec.breakSource == 'wind' and fp.maxDim <= 5 then behavior = 'fling' end
+  if behavior == 'fling' and fp.maxDim > 5 then behavior = 'topple' end
   local axis = norm(cross(UP, dir))
   if len(axis) < 0.5 then axis = V(1, 0, 0) end
   local d = {
@@ -883,10 +1017,49 @@ local function startDebris(rec, dir, speed, push)
     theta = 0, omega = 0, disp = V(0, 0, 0), vel = V(0, 0, 0), yaw = 0, yawRate = 0,
     age = 0, h = h, zmin0 = rec.wmin.z, groundZ = rec.wmin.z, settled = false,
   }
-  if behavior == 'topple' or behavior == 'flatten' then
+  if rec.collidable ~= false and (cat.trunk or cat.id == 'concrete_barrier' or behavior == 'hinge'
+     or (cat.id == 'wall' and behavior == 'topple')) then
+    d.solidType = (rec.savedCollision and rec.savedCollision ~= '') and rec.savedCollision or 'Collision Mesh'
+  end
+  if stump then
+    d.kind,d.treePart,d.sourceKey,d.pivot = 'snapped','crown',rec.key,base
+    d.cutHeight, d.radius = cut,radius
+    d.h = max(1,h-cut)
+    d.omega = clamp(speed*.46*push/d.h,.4,2.8)
+    d.slideDir = len(dir)>.1 and dir or V(0,1,0)
+    d.slideSpeed = clamp(speed*(rec.breakSource=='wind' and .065 or .12),1.8,5)
+    d.floor = stump.pivot.z+radius*.75
+    local reach = d.h*.7
+    local ground = stump.pivot.z
+    if core_terrain and core_terrain.getTerrainHeight then
+      local ok,z = pcall(core_terrain.getTerrainHeight,vec3(base.x+dir.x*reach,base.y+dir.y*reach,base.z))
+      if ok and type(z)=='number' then ground=z end
+    end
+    d.thetaMax = math.pi*.5-clamp(math.atan2(ground-stump.pivot.z,reach),-.35,.35)
+    d.endCap = spawnClone('/art/destructibleWorld/fracturedButt.dae',upperOrigin,X0,Y0,Z0,V(radius,radius,radius))
+    debrisList[#debrisList+1] = stump
+  elseif behavior == 'hinge' then
+    local along, reach = fp.a, fp.ha
+    if fp.hb > fp.ha then along, reach = fp.b, fp.hb end
+    local hit = rec.impactPoint or base
+    local endSign = dot(sub(hit,base),along) >= 0 and -1 or 1
+    d.pivot = add(base,mul(along,endSign*reach))
+    local swing = endSign*(along.y*dir.x-along.x*dir.y)
+    d.yawTarget = (swing >= 0 and 1 or -1)*rad(rec.material.spanAngle)*clamp(speed/24,.35,1)
+    d.thetaMax = rad(rec.material == construction.rail and 18 or 30)
+    d.foldTime = clamp(.9-speed*.014,.22,.8)
+  elseif behavior == 'topple' or behavior == 'flatten' then
     -- pivot on the ground at the far edge of the footprint
     local reach = abs(dir.x * fp.a.x + dir.y * fp.a.y) * fp.ha + abs(dir.x * fp.b.x + dir.y * fp.b.y) * fp.hb
     d.pivot = add(base, mul(dir, reach))
+    if bendPost then
+      local rootZ = P0.z
+      if core_terrain and core_terrain.getTerrainHeight then
+        local z = core_terrain.getTerrainHeight(vec3(P0.x,P0.y,P0.z))
+        if z then rootZ = clamp(z,rec.wmin.z,rec.wmax.z) end
+      end
+      d.pivot = V(P0.x,P0.y,rootZ)
+    end
     d.thetaMax = rad(behavior == 'flatten' and 80 or 86)
     d.omega = clamp(speed * 0.5 * push / h, 0.25, behavior == 'flatten' and 6 or 3)
     if behavior == 'flatten' then d.sink = min(0.4, h * 0.3) end
@@ -912,10 +1085,11 @@ local function startDebris(rec, dir, speed, push)
   else
     d.pivot = base
   end
-  d.offset = sub(P0, d.pivot)
+  d.offset = sub(upperOrigin, d.pivot)
   applyDebrisPose(d)
   debrisList[#debrisList + 1] = d
   trimDebris()
+  if rec.breakSource == 'vehicle' then spawnFragments(rec,rec.impactPoint,dir,speed,3) end
 end
 
 local function updateDebris(dt)
@@ -927,7 +1101,25 @@ local function updateDebris(dt)
       d.age = d.age + dt
       if not d.settled then
         local k = d.kind
-        if k == 'topple' or k == 'flatten' then
+        if k == 'snapped' then
+          d.omega = d.omega+1.5*G/d.h*sin(max(.06,d.theta))*dt
+          d.theta = min(d.thetaMax,d.theta+d.omega*dt)
+          if d.theta > .23 then
+            d.vel.z = d.vel.z-G*dt
+            d.disp.z = max(d.floor-d.pivot.z,d.disp.z+d.vel.z*dt)
+            local grounded = d.pivot.z+d.disp.z <= d.floor+.001
+            if grounded then d.vel.z=0 end
+            d.disp.x = d.disp.x+d.slideDir.x*d.slideSpeed*dt
+            d.disp.y = d.disp.y+d.slideDir.y*d.slideSpeed*dt
+            d.slideSpeed = max(0,d.slideSpeed-(grounded and 4.8 or .35)*dt)
+            if grounded and d.theta >= d.thetaMax and d.slideSpeed == 0 then d.settled=true;d.settledAt=d.age end
+          end
+        elseif k == 'hinge' then
+          local p = min(1,d.age/d.foldTime)
+          local fold = 1-(1-p)^2
+          d.yaw, d.theta = d.yawTarget*fold, d.thetaMax*fold
+          if p == 1 then d.settled = true; d.settledAt = d.age end
+        elseif k == 'topple' or k == 'flatten' then
           local alpha = (1.5 * G / d.h) * sin(max(d.theta, 0.02))
           d.omega = d.omega + alpha * dt
           d.theta = d.theta + d.omega * dt
@@ -983,7 +1175,9 @@ local function updateDebris(dt)
         end
         if d.obj then applyDebrisPose(d) end
       end
-      if d.settled then
+      if d.expire and d.age >= d.expire then
+        removeDebris(d)
+      elseif d.settled then
         if d.deleteWhenDone and d.age > (d.settledAt or 0) + 0.3 then
           removeDebris(d)
         elseif settings.debrisLifetime > 0 and d.age > (d.settledAt or 0) + settings.debrisLifetime then
@@ -997,6 +1191,55 @@ local function updateDebris(dt)
     end
   end
   for i=alive+1,n do debrisList[i] = nil end
+end
+
+local nextSolidCheck, lastSolidBatch = 0, -INF
+local function settleCollisions()
+  if simTime < nextSolidCheck or #debrisList == 0 or type(getAllVehicles) ~= 'function' then return end
+  -- Share storm collision rebuilds. Allow an independent batch when the storm
+  -- has gone several seconds without changing static collision.
+  if simTime < debrisWindUntil and not collisionDirty and simTime-lastSolidBatch < 7 then return end
+  nextSolidCheck = simTime+1
+  local positions, promoted = nil, 0
+  for _,d in ipairs(debrisList) do
+    if d.solidType and not d.solid and d.settled and d.obj then
+      if not positions then
+        positions = {}
+        for _,vehicle in ipairs(getAllVehicles()) do
+          pcall(function()
+            local box = vehicle:getSpawnWorldOOBB()
+            positions[#positions+1] = {p=box:getCenter(), radius=box:getHalfExtents():length()+1}
+          end)
+        end
+      end
+      if not d.solidMin then d.solidMin,d.solidMax=callBox(d.obj,'getWorldBox') end
+      local lo,hi = d.solidMin,d.solidMax
+      local nearby, clear = false, true
+      if lo then
+        for _,v in ipairs(positions) do
+          local p = v.p
+          local dx,dy,dz = max(lo.x-p.x,0,p.x-hi.x),max(lo.y-p.y,0,p.y-hi.y),max(lo.z-p.z,0,p.z-hi.z)
+          local distance = dx*dx+dy*dy+dz*dz
+          if distance <= v.radius*v.radius then clear=false; break end
+          if distance < 160*160 then nearby=true end
+        end
+      end
+      if clear and nearby then
+        local ok = pcall(function()
+          d.obj:setField('collisionType',0,d.solidType)
+          d.obj:postApply()
+        end)
+        if ok then
+          d.solid, collisionDirty = true, true
+          promoted = promoted+1
+        else
+          d.solidType = nil
+        end
+        if promoted >= WIND_BATCH_SIZE*2 then break end
+      end
+    end
+  end
+  if promoted > 0 then lastSolidBatch=simTime end
 end
 
 -------------------------------------------------------------------------------
@@ -1029,7 +1272,7 @@ local function applyLean(rec, dir)
   end
 end
 
-local function breakObject(rec, dir, speed, push, vehicleId)
+local function breakObject(rec, dir, speed, push, vehicleId, hitPoint, treeMode)
   if rec.broken then return end
   ensureFootprint(rec)
   if rec.kind == 'static' then
@@ -1047,6 +1290,8 @@ local function breakObject(rec, dir, speed, push, vehicleId)
   end
   rec.broken = true
   rec.breakSource, rec.impactVehicle, rec.breakSpeed = vehicleId and 'vehicle' or 'wind', vehicleId, speed
+  rec.impactPoint = hitPoint
+  if rec.cat.trunk then rec.treeFailure = treeMode or 'snap' end
   brokenList[#brokenList + 1] = rec
   stats.broken = stats.broken + 1
   if rec.collidable ~= false then collisionDirty = true end
@@ -1064,6 +1309,7 @@ local function loadTree(rec, wind, speed2, elapsed, canBreak)
       or name:find('cedar',1,true) or name:find('cypress',1,true) or name:find('redwood',1,true) or name:find('hemlock',1,true)
     -- NWS EF tree indicators put the expected uprooting gust at 87 mph (softwood) or 91 mph (hardwood).
     local reference = (conifer and 87 or 91)*.44704
+    rec.treeSnapRatio = ((conifer and 104 or 110)*.44704/reference)^2
     local h = max(.5,rec.wmax.z-rec.wmin.z)
     local crownRatio = min(rec.wmax.x-rec.wmin.x,rec.wmax.y-rec.wmin.y)/h
     local exposure = clamp(1.08-.16*crownRatio,.89,1.08)
@@ -1079,7 +1325,7 @@ local function loadTree(rec, wind, speed2, elapsed, canBreak)
   rec.windEpisode, rec.treeWindAt, rec.treeWindDose = windEpisode, simTime, dose
   if dose >= 3 and canBreak and speed2 > 0 then
     local speed = sqrt(speed2)
-    return breakObject(rec,V(wind.x/speed,wind.y/speed,0),speed,.9)
+    return breakObject(rec,V(wind.x/speed,wind.y/speed,0),speed,.9,nil,nil,load >= rec.treeSnapRatio and 'snap' or 'uproot')
   end
   return false
 end
@@ -1099,7 +1345,9 @@ local function loadScenery(rec, fields, sampleWind, elapsed, canBreak)
   local ux, uy = wind.x/speed, wind.y/speed
   local fp = ensureFootprint(rec)
   local width = 2*(fp.ha*abs(ux*fp.a.y-uy*fp.a.x) + fp.hb*abs(ux*fp.b.y-uy*fp.b.x))
-  local area = width*h*.82
+  -- Air passes through wire mesh and the open space above and below a steel rail.
+  local solid = rec.material == construction.wire and .23 or (rec.material == construction.rail and .32 or .82)
+  local area = width*h*solid
   local work = .613*speed2*area*clamp(h*.17, .25, 2.4)
   if work >= health(rec) then
     return canBreak and breakObject(rec, V(ux,uy,0), speed, .9)
@@ -1197,7 +1445,8 @@ function M.resetWorld()
       forestCache[rec.key] = nil
     end
     rec.broken = false
-    rec.breakSource, rec.impactVehicle, rec.breakSpeed = nil, nil, nil
+    rec.breakSource, rec.impactVehicle, rec.breakSpeed, rec.impactPoint = nil, nil, nil, nil
+    rec.treeFailure = nil
     rec.damage = 0
   end
   for _, rec in ipairs(damagedList) do
@@ -1289,10 +1538,39 @@ local function impactFactor(mass, dims)
   return f ^ max(settings.vehicleScaling, 0)
 end
 
+local function forgetVehicleContacts(id)
+  motionSamples[id], vehStates[id] = nil, nil
+  for key,st in pairs(pairsState) do
+    if st.vid == id then pairsState[key],pending[key] = nil,nil end
+  end
+end
+
+local function continuousMotion(veh, id, speed)
+  local p = veh:getPosition()
+  local last = motionSamples[id]
+  if last then
+    local elapsed = simTime-last.at
+    local dx,dy,dz = p.x-last.x,p.y-last.y,p.z-last.z
+    local reach = 4+1.5*last.speed*elapsed
+    -- The engine can report a one-frame velocity of kilometres per second on
+    -- a reset or teleport. Never let that discontinuity sweep across a map.
+    if dx*dx+dy*dy+dz*dz > reach*reach or speed-last.speed > max(70,600*elapsed) then
+      forgetVehicleContacts(id)
+      skipImpactsUntil[id] = simTime+.15
+    end
+  else
+    last = {}
+    if speed > 70 then skipImpactsUntil[id] = simTime+.15 end
+  end
+  last.x,last.y,last.z,last.speed,last.at = p.x,p.y,p.z,speed,simTime
+  motionSamples[id] = last
+  return simTime >= (skipImpactsUntil[id] or 0)
+end
+
 local function getVehState(veh)
   local id = getObjId(veh)
   local vel = P(veh:getVelocity())
-  if not vel then return nil end
+  if not vel or not continuousMotion(veh,id,len(vel)) then return nil end
   local dims = getVehDims(veh, id)
   requestMass(veh, id)
   local mass = vehMass[id] or 1500
@@ -1331,13 +1609,18 @@ end
 -------------------------------------------------------------------------------
 -- Impact logic
 -------------------------------------------------------------------------------
-local function tryShellImpact(vs, rec, dt)
-  if not (Engine and Engine.castRay and vs.half) then return end
-  local width = min(vs.e,vs.f)*2
-  local patch = 32000+18000*min(4,width*(vs.zmax-vs.zmin))
-  local cost = patch*max(0,health(rec))/rec.shellBaseEnergy
+local function hitSurface(vs, rec, first, last, minClosing)
+  local hit = Engine.castRay(first,last,false,false)
+  if hit and hit.obj and hit.norm and getObjId(hit.obj) == rec.id then
+    local closing = -dot(vs.vel,hit.norm)
+    if closing >= minClosing then return closing,hit.norm,hit.pt end
+  end
+end
+
+local function vehicleFaceHit(vs, rec, dt, minClosing)
+  if not (Engine and Engine.castRay and vs.half and rec.id) then return end
   local dir, speed = norm(vs.vel)
-  if .5*vs.mass*speed*speed*vs.factor < 1.5*cost then return end
+  if speed < minClosing then return end
   local motion = vec3(dir.x,dir.y,dir.z)
   local center = vec3(vs.c.x,vs.c.y,vs.c.z)
   local a,b,c = vs.axisX,vs.axisY,vs.axisZ
@@ -1349,30 +1632,82 @@ local function tryShellImpact(vs, rec, dt)
   local front = center+a*(dot(dir,a)>=0 and ex or -ex)
   local across,up = b*(ey*.85), c*(ez*.85)
   local travel = min(2,speed*(dt+.025))+.06
+  -- A signpost can fall between corner rays. Aim through its footprint and clip
+  -- the ray to the rotating car's own box before checking the actual collision mesh.
+  if rec.cat.flimsy then
+    local aim = vec3(rec.fp.c.x,rec.fp.c.y,clamp(center.z,rec.wmin.z,rec.wmax.z))
+    local offset = aim-center
+    local side = offset-motion*offset:dot(motion)
+    local enter,leave = -INF,INF
+    for i,axis in ipairs({a,b,c}) do
+      local extent = i==1 and ex or (i==2 and ey or ez)
+      local s,t = side:dot(axis),motion:dot(axis)
+      if abs(t) < .00001 then
+        if abs(s)>extent then leave=-INF;break end
+      else
+        local near,far = (-extent-s)/t,(extent-s)/t
+        enter,leave=max(enter,min(near,far)),min(leave,max(near,far))
+      end
+    end
+    if leave>enter then
+      local tip = center+side+motion*leave
+      local closing,n,pt = hitSurface(vs,rec,tip-motion*.65,tip+motion*travel,minClosing)
+      if closing then return closing,n,pt end
+    end
+  end
   for i=0,4 do
     local tip = front
     if i>0 then tip=front+(i%2==0 and across or -across)+(i<=2 and up or -up) end
-    local hit = Engine.castRay(tip-motion*.55,tip+motion*travel,false,false)
-    if hit and hit.obj and hit.norm and getObjId(hit.obj) == rec.id then
-      local nx,ny,nz = hit.norm.x,hit.norm.y,hit.norm.z
-      local closing = -(vs.vel.x*nx+vs.vel.y*ny+vs.vel.z*nz)
-      if closing >= settings.minImpactSpeed and .5*vs.mass*closing^2*vs.factor >= 1.5*cost then
-        -- A stock single-piece shed loses its entire collider. Charge the struck wall's
-        -- energy against the car's normal momentum while preserving glancing motion.
-        local loss = closing-sqrt(max(0,closing^2-2*cost/(vs.mass*vs.factor)))
-        if breakObject(rec,norm(flat(vs.vel)),closing,vs.push,vs.id) then
-          vs.veh:queueLuaCommand(string.format(
-            'local n=vec3(%.8f,%.8f,%.8f) local loss=math.min(%.5f,math.max(0,-obj:getVelocity():dot(n))) if loss>0 then thrusters.applyAccel(n*(loss/.04),.04) end',
-            nx,ny,nz,loss))
-          return true
-        end
-      end
-    end
+    local closing,n,pt = hitSurface(vs,rec,tip-motion*.55,tip+motion*travel,minClosing)
+    if closing then return closing,n,pt end
   end
 end
 
+local function tryShellImpact(vs, rec, dt)
+  local width = min(vs.e,vs.f)*2
+  local patch = 32000+18000*min(4,width*(vs.zmax-vs.zmin))
+  local cost = patch*max(0,health(rec))/rec.shellBaseEnergy
+  local effectiveMass = vs.mass*vs.factor
+  local closing, normal, point = vehicleFaceHit(vs,rec,dt,max(settings.minImpactSpeed,sqrt(3*cost/effectiveMass)))
+  if not closing then return end
+  -- A single-piece shed loses its collider. Charge only the wall's energy against
+  -- the normal component of momentum, preserving the tangential component.
+  if breakObject(rec,norm(flat(vs.vel)),closing,vs.push,vs.id,P(point)) then
+    local loss = closing-sqrt(max(0,closing^2-2*cost/effectiveMass))
+    vs.veh:queueLuaCommand(string.format(
+      'local n=vec3(%.8f,%.8f,%.8f) local loss=math.min(%.5f,math.max(0,-obj:getVelocity():dot(n))) if loss>0 then thrusters.applyAccel(n*(loss/.04),.04) end',
+      normal.x,normal.y,normal.z,loss))
+    return true
+  end
+end
+
+-- Clip the measured post axis against the current car body box. This also
+-- covers stock decorative LODs which provide no dedicated collision surface.
+-- A car passing above the plate or alongside the stem must leave it standing.
+local function streetPostContact(vs, rec)
+  if not (vs.half and rec.Z0 and rec.Z0.z > .85) then return end
+  local center = vs.c
+  local origin, axis = rec.pos0, rec.Z0
+  local first = (rec.wmin.z-origin.z)/axis.z
+  local last = (rec.wmax.z-origin.z)/axis.z
+  local delta = sub(origin,center)
+  for i,bodyAxis in ipairs({vs.axisX,vs.axisY,vs.axisZ}) do
+    local extent = i==1 and vs.half.x or (i==2 and vs.half.y or vs.half.z)
+    extent = max(.02,extent-.06)
+    local pos, slope = dot(delta,bodyAxis), dot(axis,bodyAxis)
+    if abs(slope)<.00001 then
+      if abs(pos)>extent then return end
+    else
+      local a,b = (-extent-pos)/slope,(extent-pos)/slope
+      first,last = max(first,min(a,b)),min(last,max(a,b))
+      if first>last then return end
+    end
+  end
+  return add(origin,mul(axis,clamp((center.z-origin.z)/axis.z,first,last)))
+end
+
 local function handleCandidate(vs, rec, dt)
-  if rec.broken or rec.unbreakable then return end
+  if rec.broken or rec.unbreakable or rec.wholeBuilding then return end
   local T = max(settings.lookahead, dt * 2.5)
   local dz = vs.vel.z*T
   if rec.wmax.z < vs.zmin+min(0,dz) or rec.wmin.z > vs.zmax+max(0,dz) then return end
@@ -1384,19 +1719,37 @@ local function handleCandidate(vs, rec, dt)
   local st = pairsState[key]
   if not tEnter then return end
   if not st then
-    st = { seen = simTime }
+    st = { seen = simTime, vid=vs.id }
     -- first seen already overlapping: we are inside/under it (gas station canopy, garage...) -> ignore
     if tEnter < 0 then st.ignore = true end
     pairsState[key] = st
   end
   st.seen = simTime
   if rec.shellBaseEnergy and tEnter <= dt+.035 and tryShellImpact(vs,rec,dt) then return end
+  if rec.cat.flimsy and rec.material ~= construction.wire and rec.kind == 'static' and tEnter<=dt+.035 then
+    local minimum = max(settings.minImpactSpeed,sqrt(2*max(0,health(rec))/(vs.mass*vs.factor)))
+    local speed,_,hit=vehicleFaceHit(vs,rec,dt,minimum)
+    if speed then breakObject(rec,norm(flat(vs.vel)),speed,vs.push,vs.id,P(hit));return end
+    if rec.streetPost then
+      local pushDir,approach = norm(flat(vs.vel))
+      local contact = approach >= minimum and streetPostContact(vs,rec)
+      if contact then
+        local absorbed = max(0,health(rec))
+        if breakObject(rec,pushDir,approach,vs.push,vs.id,contact) then
+          local loss = approach-sqrt(max(0,approach^2-2*absorbed/(vs.mass*vs.factor)))
+          vs.veh:queueLuaCommand(string.format('thrusters.applyAccel(vec3(%.5f,%.5f,0),.06)',
+            -pushDir.x*loss/.06,-pushDir.y*loss/.06))
+        end
+        return
+      end
+    end
+  end
   if st.ignore or st.contact then return end
   if st.cooldownUntil and simTime < st.cooldownUntil then return end
   -- long thin objects (guardrails, fences, walls) are usually chained segments:
   -- only the velocity across their long axis loads them, never along it
   local longH, shortH = max(fp.ha, fp.hb), min(fp.ha, fp.hb)
-  if dir.z == 0 and longH > 3 * shortH and longH > 1 then
+  if dir.z == 0 and not rec.railTerminal and longH > 3 * shortH and longH > 1 then
     local n = (fp.ha < fp.hb) and fp.a or fp.b
     local s = vs.vel.x * n.x + vs.vel.y * n.y
     local sg = s >= 0 and 1 or -1
@@ -1410,16 +1763,24 @@ local function handleCandidate(vs, rec, dt)
   local willBreak = ke >= hp
   if willBreak then
     local frac = hp / ke
-    local pre = rec.cat.flimsy or (frac <= settings.preBreakFraction and fp.maxDim < 3 and not rec.cat.structure)
-    if pre then
-      if tEnter <= dt * 1.2 then
-        breakObject(rec, norm(flat(vs.vel)), closing, vs.push, vs.id)
+    local flexible = rec.material == construction.rail or rec.material == construction.wire
+    local pre = not flexible and not rec.cat.trunk and (rec.cat.flimsy
+      or (frac <= settings.preBreakFraction and fp.maxDim < 3 and not rec.cat.structure))
+    if pre and tEnter <= dt+.035 then
+      if rec.kind == 'forest' and tEnter <= dt then
+        breakObject(rec,norm(flat(vs.vel)),closing,vs.push,vs.id,vs.c)
+        return
+      elseif rec.kind == 'static' and not rec.cat.flimsy then
+        local speed,_,hit = vehicleFaceHit(vs,rec,dt,max(settings.minImpactSpeed,sqrt(2*max(0,hp)/(vs.mass*vs.factor))))
+        if speed then
+          breakObject(rec,norm(flat(vs.vel)),speed,vs.push,vs.id,P(hit))
+          return
+        end
       end
-      return
     end
     st.frac = frac
   end
-  if tEnter <= dt then
+  if tEnter <= dt+.035 then
     st.contact = true
     st.contactAt = simTime + max(tEnter, 0)
     st.dir, st.sn0, st.vid, st.rec, st.willBreak, st.mass = dir, closing, vs.id, rec, willBreak, vs.mass
@@ -1429,6 +1790,9 @@ local function handleCandidate(vs, rec, dt)
     else
       st.evalAt = st.contactAt + max(0.06, dt * 0.9)
     end
+    st.deadline = st.evalAt+.10
+    st.impactPoint = add(vs.c,mul(vs.vel,max(tEnter,0)))
+    st.peakLost = 0
     pending[key] = st
   end
 end
@@ -1436,32 +1800,46 @@ end
 local function processPending(dt)
   for key, st in pairs(pending) do
     if simTime >= st.evalAt - dt * 0.5 then
-      pending[key] = nil
-      st.contact = false
-      local vs = vehStates[st.vid]
-      local rec = st.rec
+      local vs, rec = vehStates[st.vid], st.rec
+      local finished = not vs or rec.broken or simTime >= st.deadline
       if vs and not rec.broken then
-        local snNow = dot(vs.vel,st.dir)
-        local decel = st.sn0 - snNow
-        local realHit = decel >= max(0.8, 0.1 * st.sn0)
-        if not realHit then
-          -- predicted contact never happened (open structure, gap...): stop watching this pair
-          st.ignore = true
-        elseif st.willBreak then
-          breakObject(rec, st.travelDir, st.sn0, st.push, st.vid)
-        elseif settings.damageAccumulation then
-          local lost = 0.5 * st.mass * (st.sn0 * st.sn0 - max(snNow, 0) ^ 2)
-          if lost > 0 then
-            addDamage(rec, lost * 0.8 * (st.factor or 1))
-            if health(rec) <= 0 then
-              breakObject(rec, st.travelDir, st.sn0, st.push, st.vid)
-            else
-              applyLean(rec, st.dir)
+        local normalSpeed = dot(vs.vel,st.dir)
+        local decel = st.sn0-normalSpeed
+        -- Gravity and ordinary braking during the short observation window do
+        -- not count as impact confirmation. Observe more than one physics frame.
+        if decel >= max(.8,.10*st.sn0,12*max(0,simTime-st.contactAt)) then
+          local lost = .5*st.mass*st.factor*(st.sn0^2-max(normalSpeed,0)^2)
+          st.peakLost = max(st.peakLost,lost)
+          if st.willBreak and st.peakLost >= max(1,health(rec)*.20) then
+            breakObject(rec,st.travelDir,st.sn0,st.push,st.vid,st.impactPoint)
+            finished = true
+          end
+        end
+        if finished and not rec.broken then
+          if st.peakLost == 0 then
+            st.ignore = true
+          elseif settings.damageAccumulation then
+            local material = rec.material
+            if rec.cat.id == 'wall' and material and material.fragment == 'masonryChip' and st.peakLost > 18000 then
+              spawnFragments(rec,st.impactPoint,mul(st.travelDir,-1),st.sn0,2)
+            end
+            local yield = rec.energy*settings.toughness*(material and material.yield or .035)
+            local permanent = (st.peakLost-yield)*(material and material.transfer or .8)
+            if permanent > 0 then
+              addDamage(rec,permanent)
+              if health(rec) <= 0 then
+                breakObject(rec,st.travelDir,st.sn0,st.push,st.vid,st.impactPoint)
+              else
+                applyLean(rec,st.dir)
+              end
             end
           end
         end
       end
-      st.cooldownUntil = simTime + 0.75
+      if finished then
+        pending[key], st.contact = nil, false
+        st.cooldownUntil = simTime+.75
+      end
     end
   end
 end
@@ -1531,6 +1909,7 @@ local function clearWorld()
   for _, d in ipairs(debrisList) do removeDebris(d) end
   grid, debrisList, brokenList, damagedList = {}, {}, {}, {}
   pairsState, pending, forestCache, forestDataCache = {}, {}, {}, {}
+  motionSamples, skipImpactsUntil, vehStates = {}, {}, {}
   forestAll, forestObj, forestData, forestMode = nil, nil, nil, nil
   staticCount = 0
   stats.broken, stats.damaged, stats.windBroken = 0, 0, 0
@@ -1540,7 +1919,7 @@ local function clearWorld()
 end
 
 function M.reindex()
-  if levelLoaded() and (#brokenList > 0 or #damagedList > 0) then M.resetWorld() end
+  if levelLoaded() and hasWorldChanges() then M.resetWorld() end
   clearWorld()
   if not available or not levelLoaded() then return end
   local t0 = os.clock()
@@ -1651,7 +2030,7 @@ local function onUpdate(dtReal, dtSim, dtRaw)
   if not available then return end
   drawWindow()
   if editorActive() then
-    if #brokenList > 0 or #damagedList > 0 then M.resetWorld() end -- never let edited-out objects get saved
+    if hasWorldChanges() then M.resetWorld() end
     return
   end
   if not indexed then
@@ -1669,6 +2048,7 @@ local function onUpdate(dtReal, dtSim, dtRaw)
     processVehicles(dt)
     processPending(dt)
     cleanupPairs()
+    settleCollisions()
   end
   if collisionDirty then
     reloadCollision()
@@ -1683,7 +2063,7 @@ local function onExtensionLoaded()
 end
 
 local function onExtensionUnloaded()
-  if #brokenList > 0 or #damagedList > 0 then pcall(M.resetWorld) end
+  if hasWorldChanges() then pcall(M.resetWorld) end
   saveSettings()
 end
 
@@ -1696,24 +2076,30 @@ local function onClientEndMission()
 end
 
 local function onVehicleSpawned(id)
+  forgetVehicleContacts(id)
+  skipImpactsUntil[id] = simTime+.20
   massRequested[id] = nil; vehDims[id] = nil
 end
 
 local function onVehicleResetted(id)
+  forgetVehicleContacts(id)
+  skipImpactsUntil[id] = simTime+.20
   massRequested[id] = nil
 end
 
 local function onVehicleDestroyed(id)
+  forgetVehicleContacts(id)
+  skipImpactsUntil[id] = nil
   vehMass[id], vehDims[id], massRequested[id] = nil, nil, nil
 end
 
 local function onEditorActivated()
-  if #brokenList > 0 or #damagedList > 0 then M.resetWorld() end
+  if hasWorldChanges() then M.resetWorld() end
 end
 
 function M.onModDeactivated()
   if available and not FS:fileExists(BOOT_PATH) then
-    if levelLoaded() and (#brokenList > 0 or #damagedList > 0) then M.resetWorld() end
+    if levelLoaded() and hasWorldChanges() then M.resetWorld() end
     clearWorld()
     showWindow, available = false, false
   end
@@ -1738,8 +2124,8 @@ M.onEditorActivated = onEditorActivated
 
 -- internals exposed for offline tests
 M._test = {
-  classify = classify, matchCategory = matchCategory, computeEnergy = computeEnergy,
-  sweptOBB = sweptOBB, impactFactor = impactFactor, rotate = rotate, quatFromBasis = quatFromBasis,
+  classify = classify, matchCategory = matchCategory, computeEnergy = computeEnergy, materialFor = materialFor, fractureHeight = fractureHeight,
+  sweptOBB = sweptOBB, streetPostContact = streetPostContact, impactFactor = impactFactor, rotate = rotate, quatFromBasis = quatFromBasis,
   settings = function() return settings end, stats = stats,
   state = function() return { debris = debrisList, broken = brokenList, staticCount = staticCount, pending = pending } end,
 }

@@ -1,0 +1,70 @@
+{
+  "dwFractureBark": {
+    "name": "dwFractureBark",
+    "mapTo": "dwFractureBark",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [{"baseColorMap": "/art/destructibleWorld/tree_bark.color.png", "roughnessFactor": 0.96}]
+  },
+  "dwFractureWood": {
+    "name": "dwFractureWood",
+    "mapTo": "dwFractureWood",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [{"baseColorMap": "/art/destructibleWorld/tree_endgrain.color.png", "roughnessFactor": 0.87}]
+  },
+  "dwSplinter": {
+    "name": "dwSplinter",
+    "mapTo": "dwSplinter",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.36,
+          0.2,
+          0.078,
+          1
+        ],
+        "roughnessFactor": 0.83
+      }
+    ]
+  },
+  "dwGlassChip": {
+    "name": "dwGlassChip",
+    "mapTo": "dwGlassChip",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.48,
+          0.68,
+          0.71,
+          0.65
+        ],
+        "roughnessFactor": 0.12
+      }
+    ],
+    "translucent": true,
+    "translucentBlendOp": "Lerp",
+    "doubleSided": true
+  },
+  "dwMasonryChip": {
+    "name": "dwMasonryChip",
+    "mapTo": "dwMasonryChip",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.47,
+          0.42,
+          0.36,
+          1
+        ],
+        "roughnessFactor": 0.95
+      }
+    ]
+  }
+}

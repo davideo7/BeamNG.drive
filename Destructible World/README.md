@@ -1,31 +1,64 @@
 # Destructible World — BeamNG.drive mod
 
-Makes the static world breakable: trees, bushes, fences, signs, poles, lamp
-posts, traffic lights, guardrails, concrete barriers, props, walls and small
-buildings. Objects break only when the impact energy would realistically break
-them:
+Vehicles and tornado wind can damage supported trees, fences, signs, poles,
+traffic lights, guardrails, barriers, props, walls and small buildings. The
+response depends on the material, supports, vehicle mass and direction of impact.
 
 | You hit… | What happens |
 |---|---|
-| Wooden fence, bush, small sign, cone, mailbox | Snaps/flies away *before* contact; the car barely notices |
+| Wooden fence panel | Tips at the posts and sheds splinters on a hard vehicle strike |
+| Small sign, cone or mailbox | Can tear loose and tumble |
+| Stock single-post stop, speed-limit, bend, chevron or bus-stop sign | A direct vehicle hit can bend the post at ground level. A sufficiently fast strike can tear it free. |
 | Lamp post, utility pole, small tree | Real crash (front-end damage, speed loss), then it snaps and topples |
 | Guardrail at a shallow angle | Holds; you slide along it like normal |
-| Guardrail head-on at speed | Segment tears off |
-| Big tree, house, concrete wall at normal speeds | Stops you dead, as in reality (but takes damage) |
+| Guardrail face struck hard across its length | Segment swings around a surviving end and settles nearby |
+| Solid concrete wall | Can shed surface chips while the wall continues to stop the vehicle |
 | Small shed or wall, hit by a heavy truck | Collapses |
 | Lightweight shed, shack, kiosk or booth struck by a wind-thrown vehicle | A high-energy hit on its collision mesh can collapse it and let the vehicle pass through |
-| House, boulder, big building, hit by a loaded semi or a tank | Demolished, or badly damaged and finished off with a few more rams |
+| Separate glass window | Shatters into small fragments |
 
-Hits too weak to break something still damage it. Damage accumulates, poles,
-signs and fences lean further with each hit, and enough hits will break them.
+An impact must transfer enough energy to leave permanent damage. Light scrapes
+on a steel or concrete object can leave its structural strength intact.
+
+## Trees can snap or uproot
+
+A heavy collision against the trunk of a supported individual tree can snap
+it at the contact height. A bark-covered stump stays rooted. The upper trunk
+and crown tip, separate, drop and slide until they settle. The original
+standing collider disappears. The stump and fallen wood have separate
+collision geometry once nearby vehicles clear them. **Repair world** removes
+both pieces and restores the standing tree.
+
+On East Coast USA, a tornado lifted a Covet from the road into a naturally
+placed 8.95 m Douglas fir. The vehicle struck at 14.3 m/s, broke the trunk
+2.80 m above the ground and sent the upper section past horizontal. Direct
+wind damage to scenery was switched off for that take.
+
+This works with Destructible World installed on its own. In a standalone
+Freeroam test, a stock D-Series rebounded from a Douglas fir under a light
+hit. A harder hit broke the trunk 0.84 m above ground. The crown fell 90°
+and its broken end came to rest 1.9 m from the stump. Native collision probes
+hit the stump and the fallen trunk separately and passed through the space the
+standing trunk had occupied. Repair restored the original collider.
+
+With Tornado Pursuit, sustained wind can uproot the whole tree or snap its
+trunk higher up. The reference gusts for snapping are 104 mph for softwood
+and 110 mph for hardwood. The reference gusts for uprooting are 87 and 91 mph.
+The local wind, crown proportions, remaining strength and time under load
+determine the outcome. [NWS softwood indicators](https://www.weather.gov/images/oun/efscale/Tree-Softwood.jpg)
+and [NWS hardwood indicators](https://www.weather.gov/images/oun/efscale/Tree-Hardwood.jpg)
+
+The fallen crown keeps the stock tree's foliage and levels of detail. The
+mod shortens its upper mesh and adds original fractured wood at the exposed
+ends. Distant clusters represented by one mesh use whole-asset toppling.
+Trees and their pieces respect the debris cap and lifetime.
 
 ## Bigger vehicles hit harder
 
-The impact energy is the vehicle's real kinetic energy, `½·m·v²`, so mass
-matters on its own: a 40 t truck carries 27× the energy of a car at the same
-speed. On top of that, each vehicle gets an **impact power** multiplier. Heavy,
-dense machines (trucks, buses, tanks, construction equipment) crumple far less
-than a car, so more of their energy goes into whatever they hit:
+The starting impact energy is `½·m·v²`, using the speed into the surface.
+A 40 t vehicle carries about 27 times the energy of a 1.5 t car at the same
+speed. An adjustable **impact power** multiplier uses the vehicle's mass and
+density to estimate how much energy reaches the object.
 
 | Vehicle | Mass | Impact power |
 |---|---|---|
@@ -33,17 +66,10 @@ than a car, so more of their energy goes into whatever they hit:
 | Loaded semi | 40 t | ~3.2x |
 | Tank-like vehicle | 60 t | 4.5x (max) |
 
-Impact power multiplies both the chance to break an object and the damage that
-weak hits leave behind. Heavier vehicles also throw debris harder. Results with
-these defaults:
-
-* A car can't knock down a house. A loaded semi at 80 km/h goes straight
-  through it, and so does a 60 t tank at 40 km/h.
-* A car at 100 km/h bounces off a boulder. A tank at 50 km/h smashes it.
-* A tank levels a large 20×15×10 m building after about 6 rams.
-* Only truly huge things (stadiums, skyscrapers) are effectively indestructible.
-  Roads, bridges, terrain, cliffs and ramps are never touched, since you drive
-  on them.
+Impact power affects breakage and permanent damage. Large single-mesh
+multi-storey buildings are protected from collapse under vehicle impacts. Separately
+authored panels and lightweight outbuildings can fail independently. Roads,
+bridges, cliffs and terrain are excluded from destruction.
 
 You can tune this with the **Heavy vehicle advantage** slider (`vehicleScaling`):
 0 means pure kinetic energy, 1 is the default, and 2 is exaggerated. The settings
@@ -124,6 +150,37 @@ stronger storm toppled them at local crown gusts of 54.8 and 58.2 m/s
 respectively. The game removed their native forest items and Repair restored
 both species at their original coordinates.
 
+### Material tests
+
+In an East Coast USA driving test, a D-Series crossed two rows of stock wooden
+fencing and knocked down four panels. A Sunburst struck three staged stock
+road signs in succession. The stop sign, 40 mph sign and left-bend sign each
+pivoted 86° at its post. Certain stock sign meshes provide only visual levels
+of detail. For those supported single-post assets the mod also checks the post
+axis against the moving car body, including its height and orientation.
+
+In BeamNG.drive 0.40.6.0 build 312033, we placed stock map assets on Grid,
+Small, Pure with native collision and drove a stock D-Series into them. The
+test set the pickup's starting velocity once for each run. BeamNG simulated
+the collision. Destructible World checked the surface, the speed into it,
+and the speed lost during contact. Repair restored each fixture.
+
+| Object | Observed |
+|---|---|
+| East Coast wooden fence | Held under a slow bumper tap. A harder strike tipped the panel and released three wood splinters. |
+| East Coast steel guardrail | A shallow strike along a continuous run redirected the pickup and all segments stayed in place. A direct strike swung one segment around its end. |
+| West Coast chain-link fence | The struck section swung around an end post and tipped closer to the ground. |
+| Italy standalone window | The window released and five glass shards scattered. |
+| Italy concrete wall | Stopped the pickup on three consecutive strikes. Surface chips came off. The wall kept its collision and structural strength. |
+| East Coast freestanding concrete barrier | Held under the tested pickup impact. |
+| West Coast hotel | The car rebounded from the solid facade. The 47.6 m tall single-mesh building remained standing. |
+| East Coast Douglas fir | A tornado-thrown Covet snapped the trunk. A second approach at 8.0 m/s struck the fallen wood and rebounded at 1.5 m/s. On the cleared route the same car stayed above 7.6 m/s and crossed the impact site. |
+
+The guardrail face is intended to redirect a shallow strike. The game uses the
+actual vehicle collision while the rail holds, and can move an overloaded
+segment about an end post. The real system also depends on the posts, anchors
+and soil. [Federal Highway Administration guardrail guide](https://highways.dot.gov/safety/rwd/reduce-crash-severity/guardrail-101)
+
 ## Controls / settings
 
 Bind keys in **Options → Controls → Bindings → Gameplay**:
@@ -175,18 +232,19 @@ breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
    and long objects only take load across their length.
 3. Kinetic energy `½·m·v²` (vehicle mass read from its JBeam nodes) times the
    vehicle's impact power is compared with the object's remaining strength:
-   * **Flimsy objects** are released one frame before contact, so the car
-     passes through almost untouched.
+   * **Lightweight static objects** can release when a short ray from the front
+     of the moving vehicle reaches the object's native collision surface.
    * **Lightweight outbuildings** can release on a confirmed hit to a wall or
      roof. The car loses speed into the surface as the shell collapses.
    * **Other sturdy objects** are released partway through the actual crash, after
      `(strength / energy) × crash pulse` seconds. The car crumples and slows
      about as much as the object would have resisted.
-   * **Not enough energy**: the car crashes normally and the energy it loses
-     is subtracted from the object's strength.
-4. A broken object loses its collision and turns into debris, a collision-less
-   copy that topples, flies, slides or collapses into the ground, then
-   disappears after `debrisLifetime` seconds.
+   * **Partial damage** depends on the energy lost into the surface beyond the
+     material's threshold for permanent damage. A reset or teleport clears the
+     vehicle's pending impacts.
+4. The original object is replaced by a falling, sliding or collapsing copy,
+   or by shards for a window. Heavy settled debris can block vehicles again.
+   Repair restores the original object.
 
 ## Known limitations
 
@@ -196,14 +254,19 @@ breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
   breaks are grouped. When a rebuild takes at least 80 ms, sustained storms can
   process up to 14 breaks in a batch with proportionally more time between full
   batches. Vehicle collisions keep their normal timing.
-* Meshes can't be deformed, so "damage" on objects is shown as leaning, and
-  breaking is shown as toppling, flying or collapsing.
+* Stock static meshes keep their authored shape. A long rail or chain-link
+  panel pivots about a surviving end. Windows scatter shards, wood splinters
+  and concrete can chip. These fragments use the existing
+  debris cap and expire after five seconds.
 * Classification is name-based. Oddly named modded-map assets fall back to
   size-based rules. Use debug draw to see what each object was classified as.
 * Impact power is estimated from mass and density, because Lua can't read
   how stiff a vehicle's frame is. A light but extremely stiff modded vehicle
   only gets the bonus its weight earns.
-* Debris has no collision (cars drive through fallen trees).
+* When a fallen trunk, yielded rail or wire panel, shifted concrete barrier,
+  or toppled masonry wall has settled near a vehicle, its original collision
+  geometry can become solid again. The mod waits until all vehicles are clear
+  and batches the rebuilds. Flying pieces and small fragments remain cosmetic.
 * Tree restoration via *Repair world* depends on engine forest APIs. If trees
   don't come back, reload the level.
 * The world editor is respected: opening it automatically repairs everything,

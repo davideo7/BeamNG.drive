@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset><unit meter="1" name="meter"/><up_axis>Z_UP</up_axis></asset>
+  <library_effects><effect id="surface"><profile_COMMON><technique sid="common">
+    <lambert><diffuse><color>0.47 0.42 0.36 1</color></diffuse></lambert>
+  </technique></profile_COMMON></effect></library_effects>
+  <library_materials><material id="dwMasonryChip" name="dwMasonryChip"><instance_effect url="#surface"/></material></library_materials>
+  <library_geometries><geometry id="piece" name="masonryChip"><mesh>
+    <source id="pos"><float_array id="vertices-array" count="18">-0.074 -0.035 -0.023 0.084 -0.022 -0.015 0.015 0.066 -0.017 -0.044 -0.027 0.052 0.061 -0.02 0.031 0.004 0.041 0.041</float_array>
+      <technique_common><accessor source="#vertices-array" count="6" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+    </source>
+    <vertices id="vertices"><input semantic="POSITION" source="#pos"/></vertices>
+    <triangles count="8" material="surface"><input semantic="VERTEX" source="#vertices" offset="0"/><p>0 2 1 3 4 5 0 1 4 0 4 3 1 2 5 1 5 4 2 0 3 2 3 5</p></triangles>
+  </mesh></geometry></library_geometries>
+  <library_visual_scenes><visual_scene id="Scene"><node id="masonryChip" name="masonryChip"><instance_geometry url="#piece"><bind_material><technique_common><instance_material symbol="surface" target="#dwMasonryChip"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
+  <scene><instance_visual_scene url="#Scene"/></scene>
+</COLLADA>

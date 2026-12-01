@@ -40,7 +40,9 @@ trees, fences, signs, poles and small structures through Destructible World.
 Destructible World's own enable switch, toughness and category settings apply.
 Wind can continue to carry a broken map sign or short fence segment. Large trees
 pivot where they break. A strong updraft can pick a settled lightweight piece up
-again. These animated map pieces use the original map meshes and have no collision.
+again. Falling trees and heavy barriers use the original map meshes. Once they
+settle nearby and vehicles clear their footprint, Destructible World can make
+them solid again. Flying scraps and small fragments are cosmetic.
 Despawn clears the storm while its map damage persists until **Repair map
 objects** or a level reload. Simulated flying wood is cosmetic and has a per-quality cap. Detached vehicle parts can receive wind if their sampled nodes are still part of the original soft-body vehicle. Individual detached clusters are not tracked as separate debris.
 
@@ -60,9 +62,17 @@ The whole mesh gives way. Larger buildings and masonry retain their own
 structural resistance. **Tornado destruction** controls wind acting directly on
 scenery. Destructible World's vehicle collisions still work when that switch is off.
 
+With both ZIPs installed, a fallen trunk can become a solid obstacle once it
+settles clear of nearby vehicles. In a controlled second drive, the Covet rode
+up on the downed fir and lost more speed than on the cleared route. Supported
+wood panels splinter, wire and steel sections pivot about an end, and separate
+windows scatter glass. [Destructible World material tests](../Destructible%20World/README.md#material-tests)
+
 Trees also respond to the gust at their crown, including under the middle of
 a stationary tornado. Reference uprooting gusts are 87 mph for softwoods and
-91 mph for hardwoods. Gust duration, crown proportions, existing damage and
+91 mph for hardwoods. Stronger gusts can snap an individual trunk and leave
+a standing stump and a separately fallen crown. The reference snapping gusts
+are 104 and 110 mph respectively. Gust duration, crown proportions, existing damage and
 your toughness setting affect which trees fall. The model approximates the
 published estimates without simulating individual roots or soil.
 [National Weather Service tree damage indicators](https://www.weather.gov/oun/efscale)
@@ -142,6 +152,17 @@ Each storm retained 105 emitters. Wind broke 70 map objects per run in both
 modes. Solo samples ranged from 147 to 194 FPS and split-screen samples ranged
 from 73 to 91. Full-map collision rebuilds still caused hitches, with a median
 99th-percentile frame time of 10.4 ms solo and 190.8 ms in split-screen.
+
+**Filmed Freeroam runs on East Coast USA**
+
+- With direct wind damage to scenery disabled, the tornado lifted a Covet into
+  a naturally placed Douglas fir beside the forest road. Destructible World
+  attributed the trunk snap to the moving car. The impact left a rooted stump
+  and a separate fallen upper section.
+- In Player Chase, one moving tornado kept its target on a yellow Sunburst.
+  It lifted three other stock vehicles along the route, a Covet, a Pessima
+  and a Pigeon. The Sunburst opened its lead from 97 m to 284 m and was
+  travelling at 129 km/h at the end of the take.
 
 **Code checks**
 
