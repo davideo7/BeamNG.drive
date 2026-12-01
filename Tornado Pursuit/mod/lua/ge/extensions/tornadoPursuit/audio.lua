@@ -39,7 +39,8 @@ function M.update(storms, players, settings, dt)
   for _, s in ipairs(storms) do
     if s.settings.siren == 'shared' then warning = 1 end
     if s.settings.siren == 'positional' then warning = math.max(warning, proximity(players, s.sirenPoint, 1600)) end
-    local formation = s.delay == 0 and 1 or math.max(0, 1-(s.delay-s.age)/16)
+    local formation = s.delay == 0 and 1 or math.max(0, math.min(1, 1-(s.delay-s.age)/16))
+    formation = formation * (1-.72*s.rope)
     roar = math.max(roar, formation * proximity(players, s.pos, 620+s.settings.diameter*1.5) * (0.5+s.settings.wind/200))
   end
   setVolume('warning', warning*settings.sirenVolume, timer)

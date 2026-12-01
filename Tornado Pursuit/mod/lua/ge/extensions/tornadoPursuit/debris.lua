@@ -31,6 +31,7 @@ local function fragment(model, p, velocity, scale, cap)
   debris.turn = 4 + math.random()*7
   debris.zGround = chase.ground(p.x,p.y,p.z)
   debris.groundTimer = 0
+  debris.windTimer = 0
   objects[#objects+1] = debris
 end
 
@@ -62,12 +63,12 @@ function M.update(storms, players, dt, density, quality, fields)
   for _, s in ipairs(storms) do
     if s.age >= s.delay then
       local radius = s.settings.diameter * .5
-      if cap > 0 and nextScatter <= 0 then
+      if #objects < cap and nextScatter <= 0 then
         local p = s.pos + vec3((math.random()-.5)*radius*4, (math.random()-.5)*radius*4, 1.5)
         p.z = chase.ground(p.x,p.y,p.z)+1.4
         fragment('branch', p, vec3(0,0,4), 0.44+math.random()*.75, cap)
       end
-      if cap > 0 and nextGust <= 0 and s.settings.wind > 42 then
+      if #objects < cap and nextGust <= 0 and s.settings.wind*(1-.64*s.rope) > 42 then
         for _, player in ipairs(players) do
           local offset = player.pos-s.pos
           local distance = math.sqrt(offset.x^2+offset.y^2)
@@ -81,26 +82,30 @@ function M.update(storms, players, dt, density, quality, fields)
           end
         end
       end
-      if s.settings.destruction and nextCheck <= 0 then
-        for i = #props, 1, -1 do
-          local prop = props[i]
-          local d = prop.pos - s.pos
-          local dist = math.sqrt(d.x*d.x+d.y*d.y)
-          local wind = s.settings.wind * math.max(0,1-dist/(radius*3))
-          if wind > (prop.model == 'shed' and 54 or 35) then
-            remove(prop)
-            table.remove(props,i)
-            for _ = 1, (prop.model == 'shed' and 8 or 3) do
-              fragment('board', prop.pos+vec3(math.random()-.5,math.random()-.5,1+math.random()),
-                vec3((math.random()-.5)*16,(math.random()-.5)*16,5+math.random()*7), .65+math.random()*.6, cap)
-            end
+    end
+  end
+  if nextScatter <= 0 then nextScatter = .25 + (1-density)*1.2 end
+  if nextCheck <= 0 then
+    nextCheck = .18
+    if #props > 0 then
+      local destructive = {}
+      for _, f in ipairs(fields) do
+        if f.destruction then destructive[#destructive+1] = f end
+      end
+      for i = #props, 1, -1 do
+        local prop = props[i]
+        local wind = field.sample(prop.pos, destructive)
+        if wind:length() > (prop.model == 'shed' and 54 or 35) then
+          remove(prop)
+          table.remove(props,i)
+          for _ = 1, (prop.model == 'shed' and 8 or 3) do
+            fragment('board', prop.pos+vec3(math.random()-.5,math.random()-.5,1+math.random()),
+              wind*.18+vec3((math.random()-.5)*7,(math.random()-.5)*7,2+math.random()*4), .65+math.random()*.6, cap)
           end
         end
       end
     end
   end
-  if nextScatter <= 0 then nextScatter = .25 + (1-density)*1.2 end
-  if nextCheck <= 0 then nextCheck = .18 end
   for i = #objects, 1, -1 do
     local item = objects[i]
     item.life = item.life-dt
@@ -108,11 +113,19 @@ function M.update(storms, players, dt, density, quality, fields)
       remove(item)
       table.remove(objects,i)
     else
-      local wind, influence = field.sample(item.pos, fields)
-      local drag = .35 + .85*influence
-      local force = wind * drag + vec3(0,0,-9.81)
-      item.velocity = item.velocity * math.max(0, 1-dt*drag) + force*dt
-      item.pos = item.pos + item.velocity*dt
+      local pos, vel = item.pos, item.velocity
+      item.windTimer = item.windTimer-dt
+      if item.windTimer <= 0 then
+        item.wind, item.influence = field.sample(pos, fields)
+        -- The game engine publishes vortex packets at 20 Hz. Sample fast fragments sooner.
+        item.windTimer = math.min(.05, 1.5/math.max(1, vel:length()))
+      end
+      local wind = item.wind
+      local dragStep = dt*(.35+.85*item.influence)
+      vel.x = vel.x+(wind.x-vel.x)*dragStep
+      vel.y = vel.y+(wind.y-vel.y)*dragStep
+      vel.z = vel.z+(wind.z-vel.z)*dragStep-9.81*dt
+      pos.x, pos.y, pos.z = pos.x+vel.x*dt, pos.y+vel.y*dt, pos.z+vel.z*dt
       item.groundTimer = item.groundTimer-dt
       if item.groundTimer <= 0 then
         item.groundTimer = .24

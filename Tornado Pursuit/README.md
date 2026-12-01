@@ -21,14 +21,26 @@ An installable PC mod for solo Freeroam and local split-screen in BeamNG.drive. 
 
 The funnel shares one moving wind field across vehicles, debris and supported map
 objects. Forward travel strengthens winds on the advancing side. The wall cloud
-follows the top of the funnel, and supported standing water surfaces use spray at
-the base. The High preset keeps its full particle and debris budgets.
+follows the top of the funnel. A sloping, feathered cloud layer extends past the
+scud particles. The storm scales sunlight from the level's original lighting.
+The High preset uses 105 emitters per mature, fully visible tornado and keeps its
+particle emission rates and debris budget.
+
+Surface dust or water spray starts turning as a delayed funnel approaches
+touchdown. Visible rotation responds to the selected wind speed and diameter.
+A tornado with a time limit narrows, bends and lifts near the end of its life.
+Its wind field contracts and weakens while loose debris can still be airborne.
+A duration of zero keeps the storm in its mature stage until you clear it.
+The visual stages follow the [National Weather Service spotter guide](https://www.weather.gov/spotterguide/tor_life).
 
 ## Destruction and audio
 
 Wind applies forces to the soft-body vehicle nodes at different points across the vehicle. It also affects existing loose objects that are vehicles in BeamNG’s simulation. The **Breakable props** button in Advanced places a shed and two fences in front of you on East Coast USA. Strong wind breaks those props into animated boards. With both updated ZIPs installed, **Tornado destruction** also damages eligible
 trees, fences, signs, poles and small structures through Destructible World.
 Destructible World's own enable switch, toughness and category settings apply.
+Wind can continue to carry a broken map sign or short fence segment. Large trees
+pivot where they break. A strong updraft can pick a settled lightweight piece up
+again. These animated map pieces use the original map meshes and have no collision.
 Despawn clears the storm while its map damage persists until **Repair map
 objects** or a level reload. Simulated flying wood is cosmetic and has a per-quality cap. Detached vehicle parts can receive wind if their sampled nodes are still part of the original soft-body vehicle. Individual detached clusters are not tracked as separate debris.
 
@@ -56,6 +68,31 @@ The default warning is a shared siren. **Fixed warning source** attenuates it fr
   Steady-weather Lua timing dropped from about 3.1 ms to 1.0 ms over eight
   seconds. Frame rate averaged about 230 FPS before the update and 221 after
   in those runs. Overall FPS depends on the scene, machine and player views.
+
+**Wind, cloud base and destruction update**
+
+- Compared the previous and updated ZIP pairs on East Coast USA in BeamNG.drive
+  0.40.6.0. Both ran two stationary 112 m tornadoes at 88 m/s, with destruction
+  on, High effects, debris density 0.65, and 105 emitters per storm. Each result
+  is the median of three 12-second samples on an RTX 5080 Laptop GPU.
+- With one viewport and the same fixed camera, FPS rose from 161 to 190. The
+  99th-percentile frame time fell from 24.3 to 10.2 ms. Wind broke 56 map
+  objects before and 70 after. Tornado fragment updates took 160 ms before and
+  88 ms after per sample. Visual updates including the new cloud layer took
+  67 ms before and 109 ms after. Destructible World's update, including
+  collision rebuilds, fell from 1,642 ms to 964 ms per sample.
+- With two local vehicle cameras, median FPS rose from 56 to 70 and the
+  95th-percentile frame time fell from 20.5 to 12.2 ms. Wind broke 49 map
+  objects before and 56 after. Collision rebuilds still caused visible pauses.
+  The 99th-percentile frame time was 225 ms before and 213 ms after.
+- Saw surface spray during formation, full ground contact at maturity, and a
+  narrower funnel lifting while spray persisted. The timed storm cleared its
+  cloud mesh and emitters and restored the level's sunlight. In the final
+  sign test, wind carried a stock bus-stop sign 27 m and lifted it 6.4 m.
+  Clearing the storm stopped its wind acceleration. Repair restored the sign.
+- Checked independent Player Chase and Player Midpoint with two local seats.
+  Checked both destruction switches, all three demo props, and a vehicle
+  breaking a test sign with stock geometry while no tornado was present.
 
 **Code checks**
 

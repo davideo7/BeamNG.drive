@@ -71,8 +71,8 @@
   },
   "tpFunnelParticle2": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1160,
     "lifetimeVarianceMS": 255,
     "times": [
@@ -201,8 +201,8 @@
   },
   "tpFunnelParticle4": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1160,
     "lifetimeVarianceMS": 255,
     "times": [
@@ -331,8 +331,8 @@
   },
   "tpFunnelParticle6": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1160,
     "lifetimeVarianceMS": 255,
     "times": [
@@ -461,8 +461,8 @@
   },
   "tpFunnelParticle8": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1160,
     "lifetimeVarianceMS": 255,
     "times": [
@@ -526,8 +526,8 @@
   },
   "tpScudParticle1": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1940,
     "lifetimeVarianceMS": 426,
     "times": [
@@ -591,8 +591,8 @@
   },
   "tpScudParticle2": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1940,
     "lifetimeVarianceMS": 426,
     "times": [
@@ -656,8 +656,8 @@
   },
   "tpScudParticle3": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1940,
     "lifetimeVarianceMS": 426,
     "times": [
@@ -721,8 +721,8 @@
   },
   "tpScudParticle4": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1940,
     "lifetimeVarianceMS": 426,
     "times": [
@@ -786,8 +786,8 @@
   },
   "tpScudParticle5": {
     "class": "ParticleData",
-    "textureName": "art/tornadoPursuit/condensation.color.dds",
-    "animTexName": "art/tornadoPursuit/condensation.color.dds",
+    "textureName": "art/tornadoPursuit/wisp.color.dds",
+    "animTexName": "art/tornadoPursuit/wisp.color.dds",
     "lifetimeMS": 1940,
     "lifetimeVarianceMS": 426,
     "times": [
@@ -869,27 +869,27 @@
     ],
     "colors": [
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.36
+        0.4,
+        0.42,
+        0.44,
+        0.33
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.23399999999999999
+        0.4,
+        0.42,
+        0.44,
+        0.21450000000000002
       ],
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ]
     ],
@@ -934,27 +934,27 @@
     ],
     "colors": [
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.36
+        0.4,
+        0.42,
+        0.44,
+        0.33
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.23399999999999999
+        0.4,
+        0.42,
+        0.44,
+        0.21450000000000002
       ],
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ]
     ],
@@ -999,27 +999,27 @@
     ],
     "colors": [
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.36
+        0.4,
+        0.42,
+        0.44,
+        0.33
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.23399999999999999
+        0.4,
+        0.42,
+        0.44,
+        0.21450000000000002
       ],
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ]
     ],
@@ -1064,27 +1064,27 @@
     ],
     "colors": [
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.36
+        0.4,
+        0.42,
+        0.44,
+        0.33
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.23399999999999999
+        0.4,
+        0.42,
+        0.44,
+        0.21450000000000002
       ],
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ]
     ],
@@ -1129,27 +1129,27 @@
     ],
     "colors": [
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.36
+        0.4,
+        0.42,
+        0.44,
+        0.33
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.23399999999999999
+        0.4,
+        0.42,
+        0.44,
+        0.21450000000000002
       ],
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ]
     ],
@@ -1194,27 +1194,27 @@
     ],
     "colors": [
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.36
+        0.4,
+        0.42,
+        0.44,
+        0.33
       ],
       [
-        0.39,
-        0.37,
-        0.34,
-        0.23399999999999999
+        0.4,
+        0.42,
+        0.44,
+        0.21450000000000002
       ],
       [
-        0.39,
-        0.37,
-        0.34,
+        0.4,
+        0.42,
+        0.44,
         0
       ]
     ],

@@ -1,0 +1,19 @@
+{
+  "tpStormWallCloud": {
+    "name": "tpStormWallCloud",
+    "mapTo": "tpStormWallCloud",
+    "class": "Material",
+    "version": 1.5,
+    "doubleSided": true,
+    "translucent": true,
+    "translucentBlendOp": "LerpAlpha",
+    "castShadows": false,
+    "Stages": [
+      {
+        "baseColorMap": "/art/tornadoPursuit/wallcloud.color.dds",
+        "roughnessFactor": 1,
+        "opacityMap": "/art/tornadoPursuit/wallcloud_opacity.data.png"
+      }
+    ]
+  }
+}

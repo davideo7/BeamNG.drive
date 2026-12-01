@@ -1,4 +1,5 @@
 local M = {}
+local config = require('ge/extensions/tornadoPursuit/config')
 
 local pi = math.pi
 local tau = 2 * pi
@@ -8,9 +9,12 @@ end
 
 local function midpoint(players)
   if #players == 0 then return nil end
-  local center = vec3(0, 0, 0)
-  for _, player in ipairs(players) do center = center + player.pos end
-  return center / #players
+  if #players == 1 then return players[1].pos end
+  local x, y, z = 0, 0, 0
+  for _, player in ipairs(players) do
+    x, y, z = x+player.pos.x, y+player.pos.y, z+player.pos.z
+  end
+  return vec3(x/#players, y/#players, z/#players)
 end
 
 function M.players()
@@ -61,13 +65,17 @@ function M.create(id, settings, players, active, bearing, distance, delay)
   if settings.motion == 'midpoint' then direction = angleBetween(xyz, center) end
   return {id = id, settings = settings, pos = xyz, heading = direction, target = target,
     age = 0, delay = delay, wander = direction, nextTurn = 0, groundTimer = 0,
-    vx = 0, vy = 0, speed = 0, targetPosition = settings.motion == 'midpoint' and center or nil,
+    vx = 0, vy = 0, speed = 0, rope = 0, targetPosition = settings.motion == 'midpoint' and center or nil,
     phase = math.random() * tau, spin = settings.spin == 'cw' and -1 or 1}
 end
 
 function M.advance(storm, dt, players, active)
   storm.age = storm.age + dt
   local settings = storm.settings
+  if settings.duration > 0 then
+    local remaining = storm.delay + settings.duration - storm.age
+    storm.rope = config.smooth(1 - remaining / math.min(22, settings.duration * .25))
+  end
   local desired = storm.heading
   local destination
   if settings.motion == 'chase' then

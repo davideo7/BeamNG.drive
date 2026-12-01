@@ -436,9 +436,13 @@ local function surfaceHeight(p, fallback)
   return fallback
 end
 
+local windBatchScale = 1
 local function reloadCollision()
+  local clock = os.clockhp or os.clock
+  local started = clock()
   local ok = pcall(function() be:reloadStaticCollision(false) end)
   if not ok then ok = pcall(function() be:reloadCollision() end) end
+  if ok then windBatchScale = clock()-started >= .08 and 2 or 1 end
   if not ok then warnOnce('reload', 'Could not reload static collision; broken objects may stay solid') end
 end
 
@@ -476,7 +480,8 @@ local forestCache = {}
 local forestDataCache = {}
 local forestAll           -- fallback grid for forest items when area queries are unavailable
 local stats = { broken = 0, damaged = 0, windBroken = 0 }
-local windForestCursor, nextWindBreakAt = 0, 0
+local nextWindBreakAt = 0
+local windPass, debrisWindUntil = 0, 0
 local windCategories = {
   traffic_signal=true, sign=true, billboard=true, cone=true, guardrail=true, fence=true,
   glass=true, vegetation=true, pole=true, tree=true, prop=true, heavy_prop=true, structure=true
@@ -649,18 +654,24 @@ local function itemDataInfo(data)
   local ok, n = pcall(function() return data:getName() end)
   if ok and n then name = name .. ' ' .. tostring(n) end
   local radius = tonumber(getFieldStr(data, 'radius'))
-  info = { shape = shape, name = name, radius = radius }
+  local collision = getFieldStr(data, 'collidable'):lower()
+  info = { shape = shape, name = name, radius = radius, collidable = collision ~= '0' and collision ~= 'false' }
   forestDataCache[cacheKey] = info
   return info
 end
 
 local function makeForestRecord(item)
   local okk, k = pcall(function() return item:getKey() end)
+  local key = okk and k and ('f'..tostring(k))
+  local rec = key and forestCache[key]
+  if rec then rec.item = item; return rec end
   local pos = P(item:getPosition())
   if not pos then return nil end
-  local key = 'f' .. tostring(okk and k or string.format('%.2f_%.2f_%.2f', pos.x, pos.y, pos.z))
-  local rec = forestCache[key]
-  if rec then rec.item = item; return rec end
+  if not key then
+    key = string.format('f%.2f_%.2f_%.2f', pos.x, pos.y, pos.z)
+    rec = forestCache[key]
+    if rec then rec.item = item; return rec end
+  end
   local okd, data = pcall(function() return item:getData() end)
   local info = itemDataInfo(okd and data or nil) or { shape = '', name = 'tree' }
   local scale = 1
@@ -675,9 +686,10 @@ local function makeForestRecord(item)
   local name = info.name
   -- forest items are almost always vegetation; treat unknown tall ones as trees
   local cat, energy = classify(name, dx, dy, dz)
-  if cat and not matchCategory(name:lower()) then
+  if cat and cat.id:sub(1,8) == 'generic_' then
     if dz > 2.5 then cat = categoriesById.tree else cat = categoriesById.vegetation end
-    energy = computeEnergy(cat, dx, dy, dz)
+    local override = settings.categoryOverrides and settings.categoryOverrides[cat.id]
+    if type(override) == 'table' and override.disabled then cat = nil else energy = computeEnergy(cat, dx, dy, dz) end
   end
   if not cat then forestCache[key] = { ignored = true, key = key }; return forestCache[key] end
   local X, Y, Z
@@ -689,7 +701,7 @@ local function makeForestRecord(item)
   rec = {
     kind = 'forest', item = item, key = key, cat = cat, energy = energy, shape = info.shape,
     data = okd and data or nil, pos = pos, X = X, Y = Y, Z = Z, scale = sv,
-    wmin = wmin, wmax = wmax, damage = 0, name = name,
+    wmin = wmin, wmax = wmax, damage = 0, name = name, collidable = info.collidable,
   }
   if cat.trunk and info.radius and info.radius > 0.05 and info.radius < 2 then
     rec.trunkR = clamp(info.radius * sv.x, 0.08, 1.0)
@@ -723,19 +735,22 @@ local function forestQuery(cx, cy, cz, r, out, limit)
       end
     end
     if forestMode == 'all' then
-      return gridQuery(cx - r, cy - r, cx + r, cy + r, out, forestAll)
+      if not limit then return gridQuery(cx-r, cy-r, cx+r, cy+r, out, forestAll) end
+      local records = gridQuery(cx-r, cy-r, cx+r, cy+r, {}, forestAll)
+      for i=1,min(#records,limit) do
+        out[#out+1] = records[((windPass-1)*limit+i-1) % #records+1]
+      end
     end
     return out
   end
   if items then
     local count = limit and min(#items, limit) or #items
-    local offset = limit and windForestCursor or 0
+    local offset = limit and (windPass-1)*limit or 0
     for i = 1, count do
       local item = items[(offset + i - 1) % #items + 1]
       local ok, rec = pcall(makeForestRecord, item)
       if ok and rec and not rec.ignored and not rec.broken then out[#out + 1] = rec end
     end
-    if limit and #items > 0 then windForestCursor = (offset + count) % #items end
   end
   return out
 end
@@ -790,18 +805,27 @@ local function removeDebris(d)
   d.dead = true
 end
 
+local posePos, poseX, poseY, poseZ = V(), V(), V(), V()
+
+-- All debris tips about a horizontal hinge, then yaws about the vertical.
+local function rotateDebris(v, axis, c, s, cy, sy, out)
+  local axial = (axis.x*v.x+axis.y*v.y)*(1-c)
+  local x = v.x*c + axis.y*v.z*s + axis.x*axial
+  local y = v.y*c - axis.x*v.z*s + axis.y*axial
+  out.x, out.y, out.z = x*cy-y*sy, x*sy+y*cy, v.z*c+(axis.x*v.y-axis.y*v.x)*s
+end
+
 local function applyDebrisPose(d)
-  local k, th = d.axis, d.theta
-  local rel = sub(d.P0, d.pivot)
-  local pos = add(add(d.pivot, d.disp), rotate(rel, k, th))
-  if d.yaw and d.yaw ~= 0 then
-    -- extra spin around vertical axis through the pivot
-    local r2 = sub(pos, add(d.pivot, d.disp))
-    pos = add(add(d.pivot, d.disp), rotate(r2, UP, d.yaw))
-    setPose(d.obj, pos, rotate(rotate(d.X0, k, th), UP, d.yaw), rotate(rotate(d.Y0, k, th), UP, d.yaw), rotate(rotate(d.Z0, k, th), UP, d.yaw))
-  else
-    setPose(d.obj, pos, rotate(d.X0, k, th), rotate(d.Y0, k, th), rotate(d.Z0, k, th))
-  end
+  local c, s = cos(d.theta), sin(d.theta)
+  local cy, sy = cos(d.yaw), sin(d.yaw)
+  rotateDebris(d.offset, d.axis, c, s, cy, sy, posePos)
+  posePos.x = posePos.x+d.pivot.x+d.disp.x
+  posePos.y = posePos.y+d.pivot.y+d.disp.y
+  posePos.z = posePos.z+d.pivot.z+d.disp.z
+  rotateDebris(d.X0, d.axis, c, s, cy, sy, poseX)
+  rotateDebris(d.Y0, d.axis, c, s, cy, sy, poseY)
+  rotateDebris(d.Z0, d.axis, c, s, cy, sy, poseZ)
+  setPose(d.obj, posePos, poseX, poseY, poseZ)
 end
 
 local function trimDebris()
@@ -849,6 +873,8 @@ local function startDebris(rec, dir, speed, push)
     d.vel = V(dir.x * f + (random() - 0.5) * 0.6, dir.y * f + (random() - 0.5) * 0.6, 1 + random() * 1.5 + f * 0.12)
     d.omega = clamp(f / max(h, 0.5), 1, 9) * (random() < 0.5 and 1 or -1)
     d.yawRate = (random() - 0.5) * 3
+    d.windDrag = clamp((cat.fling or .5)*1.5/max(1,h*.38), .18, 1.15)
+    d.nextGroundProbe = 0
   elseif behavior == 'shove' then
     d.pivot = add(base, V(0, 0, h * 0.5))
     local f = min((cat.shove or 0.3) * push, 0.9) * clamp(speed, 0, 40)
@@ -863,6 +889,7 @@ local function startDebris(rec, dir, speed, push)
   else
     d.pivot = base
   end
+  d.offset = sub(P0, d.pivot)
   applyDebrisPose(d)
   debrisList[#debrisList + 1] = d
   trimDebris()
@@ -870,6 +897,7 @@ end
 
 local function updateDebris(dt)
   local n = #debrisList
+  local alive = 0
   for i = 1, n do
     local d = debrisList[i]
     if not d.dead then
@@ -888,13 +916,24 @@ local function updateDebris(dt)
             d.theta = 0; d.omega = abs(d.omega) * 0.3
           end
         elseif k == 'fling' then
+          if d.wind and settings.enabled and simTime < debrisWindUntil then
+            local drag = min(1, dt*d.windDrag)
+            d.vel.x = d.vel.x + (d.wind.x-d.vel.x)*drag
+            d.vel.y = d.vel.y + (d.wind.y-d.vel.y)*drag
+            d.vel.z = d.vel.z + (d.wind.z-d.vel.z)*drag
+          end
           d.vel.z = d.vel.z - G * dt
-          d.disp = add(d.disp, mul(d.vel, dt))
+          d.disp.x = d.disp.x+d.vel.x*dt
+          d.disp.y = d.disp.y+d.vel.y*dt
+          d.disp.z = d.disp.z+d.vel.z*dt
           d.theta = d.theta + d.omega * dt
           d.yaw = d.yaw + d.yawRate * dt
-          local here = add(d.pivot, d.disp)
-          local ground = surfaceHeight(here, d.groundZ)
           local bottom = d.zmin0 + d.disp.z
+          if d.age >= d.nextGroundProbe or (bottom <= d.groundZ and d.vel.z < -1) then
+            d.groundZ = surfaceHeight(add(d.pivot,d.disp), d.groundZ)
+            d.nextGroundProbe = d.age + min(.12, 1/max(1,len(d.vel)))
+          end
+          local ground = d.groundZ
           if bottom <= ground and d.vel.z < 0 then
             d.disp.z = ground - d.zmin0
             d.vel.z = -d.vel.z * 0.2
@@ -902,7 +941,6 @@ local function updateDebris(dt)
             d.omega, d.yawRate = d.omega * 0.4, d.yawRate * 0.4
             if len(d.vel) < 0.7 then d.settled = true; d.settledAt = d.age end
           end
-          if d.age > 8 then d.settled = true; d.settledAt = d.age end
         elseif k == 'shove' then
           local v, sp = norm(d.vel)
           sp = max(0, sp - 5 * dt)
@@ -930,13 +968,12 @@ local function updateDebris(dt)
         end
       end
     end
+    if not d.dead then
+      alive = alive+1
+      if alive ~= i then debrisList[alive] = d end
+    end
   end
-  -- compact
-  if n > 32 then
-    local out = {}
-    for _, d in ipairs(debrisList) do if not d.dead then out[#out + 1] = d end end
-    debrisList = out
-  end
+  for i=alive+1,n do debrisList[i] = nil end
 end
 
 -------------------------------------------------------------------------------
@@ -988,7 +1025,7 @@ local function breakObject(rec, dir, speed, push)
   rec.broken = true
   brokenList[#brokenList + 1] = rec
   stats.broken = stats.broken + 1
-  collisionDirty = true
+  if rec.collidable ~= false then collisionDirty = true end
   startDebris(rec, dir, speed, push)
   if rec.cat.structure and rec.energy > 300000 then
     notify('Structure collapsed!')
@@ -996,45 +1033,84 @@ local function breakObject(rec, dir, speed, push)
   return true
 end
 
--- Apply the live game's horizontal wind to nearby, already classified objects.
--- Destructible World keeps ownership of the originals, collision and debris.
+local function loadScenery(rec, fields, sampleWind, elapsed, canBreak)
+  if rec.windPass == windPass or rec.broken or rec.unbreakable or not windCategories[rec.cat.id] then return false end
+  rec.windPass = windPass
+  local h = rec.wmax.z-rec.wmin.z
+  if not rec.windPoint then
+    rec.windPoint = V((rec.wmin.x+rec.wmax.x)*.5, (rec.wmin.y+rec.wmax.y)*.5, rec.wmin.z+h*.5)
+  end
+  local wind = sampleWind(rec.windPoint, fields)
+  local speed2 = wind.x*wind.x + wind.y*wind.y
+  if speed2 < 23*23 then return false end
+  local speed = sqrt(speed2)
+  local ux, uy = wind.x/speed, wind.y/speed
+  local fp = ensureFootprint(rec)
+  local width = 2*(fp.ha*abs(ux*fp.a.y-uy*fp.a.x) + fp.hb*abs(ux*fp.b.y-uy*fp.b.x))
+  if rec.cat.trunk then
+    width = clamp(min(rec.wmax.x-rec.wmin.x, rec.wmax.y-rec.wmin.y), h*.16, h*.55)
+  end
+  local area = width*h*(rec.cat.trunk and .58 or .82)
+  local work = .613*speed2*area*clamp(h*.17, .25, 2.4)
+  if work >= health(rec) then
+    return canBreak and breakObject(rec, V(ux,uy,0), speed, .9)
+  end
+  local strength = rec.energy*settings.toughness
+  if settings.damageAccumulation and work >= strength*.24 then
+    addDamage(rec, work*.21*elapsed)
+    if rec.kind == 'static' and rec.cat.lean and rec.damage-(rec.lastWindLean or 0) >= strength*.13 then
+      applyLean(rec,V(ux,uy,0))
+      rec.lastWindLean = rec.damage
+    end
+  end
+  return false
+end
+
+function M.clearWind()
+  debrisWindUntil = 0
+  for _, d in ipairs(debrisList) do d.wind = nil end
+end
+
 function M.applyWind(fields, sampleWind, elapsed)
   if not available or not indexed or not settings.enabled or elapsed <= 0 or editorActive() then return 0 end
-  local seen, broken = {}, 0
+  local areas, broken = {}, 0
+  windPass = windPass+1
   local canBreak = simTime >= nextWindBreakAt
+  local budget = WIND_BATCH_SIZE*windBatchScale
   for _, field in ipairs(fields) do
     local range = field.radius * 1.7
     local x, y = field.x, field.y
     local candidates = gridQuery(x-range, y-range, x+range, y+range, {})
     forestQuery(x, y, field.z, range, candidates, 200)
-    for _, rec in ipairs(candidates) do
-      if broken >= WIND_BATCH_SIZE then return broken end
-      if not seen[rec.key] and not rec.broken and not rec.unbreakable and windCategories[rec.cat.id] then
-        seen[rec.key] = true
-        local h = rec.wmax.z - rec.wmin.z
-        local p = V((rec.wmin.x+rec.wmax.x)*.5, (rec.wmin.y+rec.wmax.y)*.5, rec.wmin.z+h*.5)
-        local wind = sampleWind(p, fields)
-        local dir, speed = norm(flat(wind))
-        if speed >= 23 then
-          local fp = ensureFootprint(rec)
-          local crosswind = V(-dir.y, dir.x, 0)
-          local width = 2 * (fp.ha * abs(dot(crosswind, fp.a)) + fp.hb * abs(dot(crosswind, fp.b)))
-          if rec.cat.trunk then
-            width = clamp(min(rec.wmax.x-rec.wmin.x, rec.wmax.y-rec.wmin.y), h*.16, h*.55)
-          end
-          local exposedArea = width * h * (rec.cat.trunk and .58 or .82)
-          local work = .613 * speed * speed * exposedArea * clamp(h*.17, .25, 2.4)
-          local remaining = health(rec)
-          if work >= remaining then
-            if canBreak and breakObject(rec, dir, speed, .9) then
-              broken = broken + 1
-              stats.windBroken = stats.windBroken + 1
-              nextWindBreakAt = simTime + WIND_BATCH_INTERVAL
-            end
-          elseif settings.damageAccumulation and work >= rec.energy * settings.toughness * .24 then
-            addDamage(rec, work*.21*elapsed)
-          end
+    if #candidates > 0 then areas[#areas+1] = {records=candidates, nextIndex=1} end
+  end
+  -- Give each path one successful break per turn, even when it has many ineligible meshes.
+  while #areas > 0 and broken < budget do
+    for i=#areas,1,-1 do
+      local area = areas[i]
+      while area.nextIndex <= #area.records do
+        local rec = area.records[area.nextIndex]
+        area.nextIndex = area.nextIndex+1
+        if loadScenery(rec,fields,sampleWind,elapsed,canBreak) then
+          broken = broken+1
+          break
         end
+      end
+      if area.nextIndex > #area.records then table.remove(areas,i) end
+      if broken == budget then break end
+    end
+  end
+  if broken > 0 then
+    stats.windBroken = stats.windBroken+broken
+    nextWindBreakAt = simTime+WIND_BATCH_INTERVAL*max(1,broken/WIND_BATCH_SIZE)
+  end
+  debrisWindUntil = simTime+max(.5,elapsed*1.5)
+  for _, d in ipairs(debrisList) do
+    if d.windDrag and not d.dead then
+      local wind = sampleWind(add(d.pivot,d.disp), fields)
+      d.wind = V(wind.x,wind.y,wind.z)
+      if d.settled and d.wind.z*d.windDrag > G*1.05 then
+        d.settled, d.settledAt = false, nil
       end
     end
   end
@@ -1043,11 +1119,12 @@ end
 
 -- Repair everything that was broken or damaged this session
 function M.resetWorld()
-  local needsCollisionReload = collisionDirty or #brokenList > 0
+  local needsCollisionReload = collisionDirty
   for _, d in ipairs(debrisList) do removeDebris(d) end
   debrisList = {}
   local forestFailed = 0
   for _, rec in ipairs(brokenList) do
+    if rec.collidable ~= false then needsCollisionReload = true end
     if rec.kind == 'static' then
       local obj = rec.obj
       pcall(function() obj:setField('collisionType', 0, rec.savedCollision ~= '' and rec.savedCollision or 'Collision Mesh') end)
@@ -1068,12 +1145,14 @@ function M.resetWorld()
       needsCollisionReload = true
     end
     rec.leaning = false
+    rec.lastWindLean = nil
     rec.damage = 0
   end
   brokenList, damagedList = {}, {}
   pairsState, pending = {}, {}
   stats.broken, stats.damaged, stats.windBroken = 0, 0, 0
   forestAll = nil
+  debrisWindUntil = 0
   nextWindBreakAt = simTime
   if forestFailed > 0 then
     notify(string.format('%d trees could not be restored; reload the level to restore them.', forestFailed))
@@ -1154,6 +1233,13 @@ local function getVehState(veh)
   local vel = P(veh:getVelocity())
   if not vel then return nil end
   local dims = getVehDims(veh, id)
+  requestMass(veh, id)
+  local mass = vehMass[id] or 1500
+  local factor = impactFactor(mass, dims)
+  if vel.x*vel.x+vel.y*vel.y < settings.minImpactSpeed^2 then
+    -- Pending contacts still need the velocity of a vehicle that just came to a stop.
+    return {id=id, vel=vel, mass=mass, factor=factor}
+  end
   local center
   pcall(function() center = P(veh:getSpawnWorldOOBB():getCenter()) end)
   if not center then center = getPos(veh) end
@@ -1163,14 +1249,12 @@ local function getVehState(veh)
   fwd = fwd and norm(flat(fwd)) or V(0, 1, 0)
   if len(fwd) < 0.5 then fwd = V(0, 1, 0) end
   local right = V(fwd.y, -fwd.x, 0)
-  requestMass(veh, id)
-  local mass = vehMass[id] or 1500
   return {
     id = id, veh = veh, vel = vel, c = center, p = fwd, q = right,
     e = dims.L * 0.5, f = dims.W * 0.5,
     zmin = center.z - dims.H * 0.5, zmax = center.z + dims.H * 0.5,
     mass = mass,
-    factor = impactFactor(mass, dims),
+    factor = factor,
     push = clamp((mass / 1500) ^ 0.25, 0.8, 1.6), -- heavier vehicles throw debris harder
   }
 end
@@ -1304,8 +1388,7 @@ local function processVehicles(dt)
     local ok, vs = pcall(getVehState, veh)
     if ok and vs then
       vehStates[vs.id] = vs
-      local speed = sqrt(vs.vel.x * vs.vel.x + vs.vel.y * vs.vel.y)
-      if speed >= settings.minImpactSpeed then
+      if vs.c then
         local T = max(settings.lookahead, dt * 2.5)
         local r = vs.e + vs.f + 0.5
         local ex, ey = vs.vel.x * T, vs.vel.y * T
@@ -1340,7 +1423,8 @@ local function clearWorld()
   forestAll, forestObj, forestData, forestMode = nil, nil, nil, nil
   staticCount = 0
   stats.broken, stats.damaged, stats.windBroken = 0, 0, 0
-  windForestCursor, nextWindBreakAt, collisionDirty = 0, simTime, false
+  windPass, nextWindBreakAt, collisionDirty = 0, simTime, false
+  windBatchScale, debrisWindUntil = 1, 0
   indexed = false
 end
 

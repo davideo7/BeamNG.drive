@@ -15,6 +15,7 @@ local settings, storms, held, windVehicles = cfg.sanitize(), {}, {}, {}
 local nextId, windTimer, hudTimer, saveTimer = 0, 0, 0, nil
 local cap = 4
 local worldElapsed, windFields = 0, {}
+local worldWindActive = false
 
 local function notify(text, seconds)
   ui_message(text, seconds or 4, 'tornadoPursuit')
@@ -54,8 +55,10 @@ local function collectWindFields()
   for _, storm in ipairs(storms) do
     if storm.age >= storm.delay then
       local c, s = storm.pos, storm.settings
-      local r, phase = s.diameter*.5, storm.age*.82 + storm.phase
-      windFields[#windFields+1] = {x=c.x, y=c.y, z=c.z, radius=r, wind=s.wind, spin=storm.spin,
+      local r = s.diameter*.5*(1-.64*storm.rope)
+      local phase = storm.age*.82 + storm.phase
+      local surfaceZ = storm.fxLayout and storm.fxLayout.waterZ or c.z
+      windFields[#windFields+1] = {x=c.x, y=c.y, z=surfaceZ, radius=r, wind=s.wind*(1-.64*storm.rope), spin=storm.spin,
         limitSquared=(r*5.5)^2, vx=storm.vx, vy=storm.vy, destruction=s.destruction,
         gust=.92+.13*math.sin(storm.age*2.4+storm.phase),
         gustX=.12*math.cos(phase), gustY=.12*math.sin(phase)}
@@ -71,6 +74,8 @@ end
 local function pushWorldWind(dt)
   local world = M.getDestructibleWorld()
   if not world or not world.getSettings().enabled then
+    if worldWindActive and world and world.clearWind then world.clearWind() end
+    worldWindActive = false
     worldElapsed = 0
     return
   end
@@ -80,7 +85,12 @@ local function pushWorldWind(dt)
   for _, f in ipairs(windFields) do
     if f.destruction then fields[#fields+1] = f end
   end
-  if #fields > 0 then world.applyWind(fields, field.sample, worldElapsed) end
+  if #fields > 0 then
+    world.applyWind(fields, field.sample, worldElapsed)
+  elseif worldWindActive and world.clearWind then
+    world.clearWind()
+  end
+  worldWindActive = #fields > 0
   worldElapsed = 0
 end
 
@@ -152,6 +162,9 @@ function M.despawn(quiet)
   for _, storm in ipairs(storms) do visuals.remove(storm) end
   storms = {}
   worldElapsed = 0
+  local world = M.getDestructibleWorld()
+  if worldWindActive and world and world.clearWind then world.clearWind() end
+  worldWindActive = false
   visuals.weather(storms, 0)
   debris.clear()
   audio.clear()
@@ -235,7 +248,7 @@ function M.getStatus()
       motion=storm.settings.motion, targetPosition=target and {x=target.x,y=target.y,z=target.z},
       x=storm.pos.x, y=storm.pos.y, z=storm.pos.z, age=storm.age, delay=storm.delay,
       diameter=storm.settings.diameter, wind=storm.settings.wind, travel=storm.settings.travel,
-      emitters=tableSize(storm.emitters or {}), wrap=storm.settings.wrap}
+      emitters=tableSize(storm.emitters or {}), wrap=storm.settings.wrap, rope=storm.rope}
   end
   local fragments, props = debris.counts()
   return {storms=entries, fragments=fragments, props=props, windVehicles=tableSize(windVehicles), settings=cfg.sanitize(settings)}

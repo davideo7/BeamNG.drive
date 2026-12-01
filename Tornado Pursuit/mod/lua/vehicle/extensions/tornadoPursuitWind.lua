@@ -1,7 +1,9 @@
 local M = {}
 local field = require('common/tornadoPursuitWindField')
 local samples, width, length, height, mass
+local frontArea, sideArea, planArea
 local windFields, timeLeft = nil, 0
+local windRevision = 0
 local EPS = 0.0001
 
 local function measureVehicle()
@@ -20,6 +22,7 @@ local function measureVehicle()
   samples = {}
   if #nodes == 0 or mass < EPS then return end
   width, length, height = math.max(0.3, hi.x-lo.x), math.max(0.5,hi.y-lo.y), math.max(0.25,hi.z-lo.z)
+  frontArea, sideArea, planArea = width*height*.74, length*height*.92, length*width*.42
   for _, x in ipairs({0.22, 0.78}) do
     for _, y in ipairs({0.20, 0.80}) do
       for _, z in ipairs({0.32, 0.76}) do
@@ -39,6 +42,7 @@ local function measureVehicle()
 end
 
 function M.setField(fields)
+  windRevision = windRevision+1
   windFields = fields
   timeLeft = fields and 0.30 or 0
 end
@@ -55,15 +59,20 @@ function M.updateGFX(dt)
   local right = forward:cross(up)
   local maxForce = mass * 23
   for _, sample in ipairs(samples) do
-    local wind, influence = field.sample(origin + obj:getNodePosition(sample.id), windFields)
-    if influence > 0 then
-      local relative = wind - obj:getNodeVelocityVector(sample.id)
+    local pos = origin + obj:getNodePosition(sample.id)
+    if sample.revision ~= windRevision or pos:squaredDistance(sample.pos) > 1 then
+      sample.wind, sample.influence = field.sample(pos, windFields)
+      sample.pos, sample.revision = pos, windRevision
+    end
+    if sample.influence > 0 then
+      local relative = sample.wind - obj:getNodeVelocityVector(sample.id)
       local speed = relative:length()
-      local area = (math.abs(relative:dot(forward))*width*height*0.74
-        + math.abs(relative:dot(right))*length*height*0.92
-        + math.abs(relative:dot(up))*length*width*0.42) / math.max(speed, EPS)
-      local force = math.min(maxForce, 0.62 * area * speed * speed) * sample.exposed * math.min(1, influence * 3)
-      if speed > EPS then obj:applyForceVectorTime(sample.id, relative * (force/speed), math.min(dt, 0.05)) end
+      if speed > EPS then
+        local projected = math.abs(relative:dot(forward))*frontArea + math.abs(relative:dot(right))*sideArea
+          + math.abs(relative:dot(up))*planArea
+        local drag = math.min(maxForce/speed, .62*projected)*sample.exposed*math.min(1,sample.influence*3)
+        obj:applyForceVectorTime(sample.id, relative*drag, math.min(dt,.05))
+      end
     end
   end
 end

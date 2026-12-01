@@ -69,6 +69,13 @@ strong wind can break eligible trees and scenery based on local wind speed,
 exposed area and the object's remaining strength. Destructible World's toughness
 and category settings apply to this damage alongside vehicle impacts.
 
+Signs, short fence sections and other lightweight pieces keep sampling the wind
+after they break. Updrafts can loft them, and they fall under gravity after the
+storm passes. Large trees and poles topple around their base. Sustained gusts can
+leave damageable static signs, fences and poles leaning before they give way.
+Multiple tornadoes take turns loading nearby scenery, including when their wind
+fields overlap.
+
 Despawn clears the tornado and its own debris. Use **Repair map objects** in
 Tornado Pursuit or **Repair world** in Destructible World to restore damaged map
 objects. Changing category settings that rebuild the object index repairs
@@ -77,6 +84,12 @@ existing damage first.
 Tested together on East Coast USA in BeamNG.drive 0.40.6. Wind broke a stock bus
 stop sign and forest items, and both repair and re-indexing restored scenery.
 Wind damage stayed off when either mod's relevant toggle was off.
+
+In a later test with two High tornadoes, both storm paths broke scenery during
+the same run. A stock bus-stop sign remained in the wind after breaking, rose
+6.4 m and traveled 27 m before the storm was cleared. Repair restored its
+collision. In a separate driving test, a pickup broke a sign with the same
+stock mesh while no storm was active.
 
 ## Controls / settings
 
@@ -147,7 +160,9 @@ soft-body physics does the rest:
 * **Collision reload hitch.** Removing an object's collision requires BeamNG
   to rebuild static collision (`be:reloadStaticCollision`). On huge maps this
   can cause a short stutter at the moment something breaks. Tornado-caused
-  breaks are grouped so sustained wind rebuilds collision less often.
+  breaks are grouped. When a rebuild takes at least 80 ms, sustained storms can
+  process up to 14 breaks in a batch with proportionally more time between full
+  batches. Vehicle collisions keep their normal timing.
 * Meshes can't be deformed, so "damage" on objects is shown as leaning, and
   breaking is shown as toppling, flying or collapsing.
 * Classification is name-based. Oddly named modded-map assets fall back to

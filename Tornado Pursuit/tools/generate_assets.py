@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-import soundfile as sf
 
 ART = Path(__file__).resolve().parents[1] / 'mod/art/tornadoPursuit'
 ART.mkdir(parents=True, exist_ok=True)
@@ -31,18 +30,99 @@ def puff(name, warm):
     Image.fromarray(np.uint8(rgba*255)).save(ART / f'{name}.color.dds', pixel_format='DXT5')
 
 
+def condensation_wisp():
+    # A softer, stretched sheet of condensation breaks up repeated round cloud puffs.
+    size = 256
+    local_rng = np.random.default_rng(51412)
+    y, x = np.mgrid[-1:1:complex(size), -1:1:complex(size)]
+    noise = np.zeros_like(x)
+    for w, h, weight in [(5, 4, .48), (13, 8, .30), (31, 18, .15), (67, 36, .07)]:
+        grid = Image.fromarray(local_rng.random((h, w), dtype=np.float32))
+        noise += weight * np.asarray(grid.resize((size, size), Image.Resampling.BICUBIC))
+    bend = y + .23*x + .14*np.sin(x*3.6)
+    edge = np.clip(1 - x*x - 1.35*bend*bend, 0, 1)
+    density = np.clip((noise-.31)*1.65 + edge*.38, 0, 1)
+    opacity = edge**1.4 * density * np.clip(1-y*y, 0, 1)
+    light = .61 + .22*noise - .04*bend
+    rgb = light[:, :, None] * np.array([.78, .82, .85])
+    Image.fromarray(np.uint8(np.dstack([rgb, opacity])*255)).save(
+        ART / 'wisp.color.dds', pixel_format='DXT5')
+
+
+def wall_cloud():
+    """Feather the edge of a low cloud deck so it blends into the level sky."""
+    size = 512
+    y, x = np.mgrid[-1:1:complex(size), -1:1:complex(size)]
+    noise = np.zeros_like(x)
+    cloud_rng = np.random.default_rng(28416)
+    for w, h, weight in [(6, 5, .47), (15, 12, .28), (36, 27, .15), (87, 64, .07), (181, 144, .03)]:
+        grid = Image.fromarray(cloud_rng.random((h, w), dtype=np.float32))
+        noise += weight * np.asarray(grid.resize((size, size), Image.Resampling.BICUBIC))
+    radius = np.sqrt((x+.07*np.sin(y*5))**2 + (y-.11*np.sin(3*x))**2)
+    edge = np.clip((1.01-radius+(noise-.5)*.48)/.43, 0, 1)
+    opacity = edge*edge*(3-2*edge)*np.clip(.77+(noise-.5)*.6, .52, .94)
+    light = np.clip(.54+(noise-.5)*.59 + .17*radius - .06*x, .32, .86)
+    rgb = light[:, :, None]*np.array([.85,.90,.95])
+    Image.fromarray(np.uint8(rgb*255)).save(ART / 'wallcloud.color.dds', pixel_format='DXT1')
+    Image.fromarray(np.uint8(opacity*255)).save(ART / 'wallcloud_opacity.data.png')
+
+    # A dipping cloud base with a higher, irregular perimeter, seen from underneath.
+    divisions = 12
+    positions, normals, uvs, triangles = [], [], [], []
+    for row in range(divisions+1):
+        for column in range(divisions+1):
+            u, v = column/divisions, row/divisions
+            dx, dy = 2*u-1, 2*v-1
+            z = .27*(dx*dx+dy*dy)+.055*math.sin(dx*7+dy*2)*math.cos(dy*6)
+            positions.extend([dx,dy,round(z,4)])
+            dzdx = .54*dx + .385*math.cos(dx*7+dy*2)*math.cos(dy*6)
+            dzdy = .54*dy + .11*math.cos(dx*7+dy*2)*math.cos(dy*6) - .33*math.sin(dx*7+dy*2)*math.sin(dy*6)
+            length = math.sqrt(1+dzdx*dzdx+dzdy*dzdy)
+            normals.extend([dzdx/length,dzdy/length,-1/length])
+            uvs.extend([u,v])
+            if column < divisions and row < divisions:
+                a = row*(divisions+1)+column
+                b = a+divisions+1
+                triangles.extend([a,b,a+1,a+1,b,b+1])
+    def numbers(values):
+        return ' '.join(f'{value:.5g}' for value in values)
+    (ART / 'wallcloud.dae').write_text(f'''<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><unit meter="1" name="meter"/><up_axis>Z_UP</up_axis></asset>
+<library_effects><effect id="cloud-fx"><profile_COMMON><technique sid="common"><lambert><diffuse><color>1 1 1 1</color></diffuse></lambert></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="tpStormWallCloud" name="tpStormWallCloud"><instance_effect url="#cloud-fx"/></material></library_materials>
+<library_geometries><geometry id="deck"><mesh>
+<source id="coords"><float_array id="xyz" count="{len(positions)}">{numbers(positions)}</float_array><technique_common><accessor source="#xyz" count="{len(positions)//3}" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<source id="normals"><float_array id="nxyz" count="{len(normals)}">{numbers(normals)}</float_array><technique_common><accessor source="#nxyz" count="{len(normals)//3}" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<source id="uv"><float_array id="st" count="{len(uvs)}">{numbers(uvs)}</float_array><technique_common><accessor source="#st" count="{len(uvs)//2}" stride="2"><param name="S" type="float"/><param name="T" type="float"/></accessor></technique_common></source>
+<vertices id="verts"><input semantic="POSITION" source="#coords"/></vertices>
+<triangles material="wall" count="{len(triangles)//3}"><input semantic="VERTEX" source="#verts" offset="0"/><input semantic="NORMAL" source="#normals" offset="0"/><input semantic="TEXCOORD" source="#uv" offset="0" set="0"/><p>{numbers(triangles)}</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="Scene"><node id="WallCloud"><instance_geometry url="#deck"><bind_material><technique_common><instance_material symbol="wall" target="#tpStormWallCloud"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#Scene"/></scene></COLLADA>
+''', encoding='utf-8', newline='\n')
+    material = {'name':'tpStormWallCloud','mapTo':'tpStormWallCloud','class':'Material','version':1.5,
+                'doubleSided':True,'translucent':True,'translucentBlendOp':'LerpAlpha','castShadows':False,
+                'Stages':[{'baseColorMap':'/art/tornadoPursuit/wallcloud.color.dds','roughnessFactor':1,
+                           'opacityMap':'/art/tornadoPursuit/wallcloud_opacity.data.png'}]}
+    (ART / 'cloud.materials.json').write_text(json.dumps({'tpStormWallCloud':material},indent=2)+'\n',
+                                              encoding='utf-8', newline='\n')
+
+
 def particle_data():
     definitions = {'tpEmitterNode': {'class': 'ParticleEmitterNodeData', 'timeMultiple': 1}}
     family = {
         'Funnel': ([14, 23, 38, 60, 90, 135, 190, 265], (.50, .54, .57), .34, 1160, 70, False),
         'Scud': ([60, 95, 145, 215, 320], (.49, .53, .56), .31, 1940, 95, False),
-        'Dust': ([11, 21, 35, 53, 82, 118], (.39, .37, .34), .36, 1250, 96, True),
+        'Dust': ([11, 21, 35, 53, 82, 118], (.40, .42, .44), .33, 1250, 96, True),
         'Spray': ([11, 21, 35, 53, 82, 118], (.67, .72, .75), .26, 900, 96, False),
     }
     for kind, (sizes, color, opacity, life, period, dusty) in family.items():
         for i, size in enumerate(sizes, 1):
             particle, emitter = f'tp{kind}Particle{i}', f'tp{kind}Emitter{i}'
             image = 'art/tornadoPursuit/' + ('dust.color.dds' if dusty else 'condensation.color.dds')
+            if kind == 'Scud' or (kind == 'Funnel' and i % 2 == 0):
+                image = 'art/tornadoPursuit/wisp.color.dds'
             definitions[particle] = {
                 'class': 'ParticleData', 'textureName': image, 'animTexName': image,
                 'lifetimeMS': life, 'lifetimeVarianceMS': int(life*.22),
@@ -62,6 +142,8 @@ def particle_data():
 
 
 def audio():
+    import soundfile as sf
+
     rate = 22050
     t = np.arange(rate * 7) / rate
     phase = 2*np.pi * (409*t - 32 * np.sin(2*np.pi*t/7)/ (2*np.pi/7))
@@ -132,6 +214,8 @@ def wood():
 if __name__ == '__main__':
     puff('condensation', False)
     puff('dust', True)
+    condensation_wisp()
+    wall_cloud()
     particle_data()
     audio()
     wood()
