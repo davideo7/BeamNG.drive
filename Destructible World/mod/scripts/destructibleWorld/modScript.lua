@@ -1,3 +1,3 @@
--- Loads the Destructible World game-engine extension when the mod is active.
-load('destructibleWorld')
+-- Load the GE extension when the mod is active.
 setExtensionUnloadMode('destructibleWorld', 'manual')
+extensions.load('destructibleWorld')

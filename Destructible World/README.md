@@ -61,6 +61,23 @@ Works with the Steam version (and any other install) of BeamNG.drive.
    or `Documents\BeamNG.drive\mods` on older ones.)
 3. Start the game, check it's enabled under **Mods → Mod Manager**, load any map.
 
+## Tornado Pursuit compatibility
+
+Install the current ZIPs from both mod folders and enable **Destructible World**
+and **Tornado destruction** in the Tornado Pursuit advanced panel. After touchdown,
+strong wind can break eligible trees and scenery based on local wind speed,
+exposed area and the object's remaining strength. Destructible World's toughness
+and category settings apply to this damage alongside vehicle impacts.
+
+Despawn clears the tornado and its own debris. Use **Repair map objects** in
+Tornado Pursuit or **Repair world** in Destructible World to restore damaged map
+objects. Changing category settings that rebuild the object index repairs
+existing damage first.
+
+Tested together on East Coast USA in BeamNG.drive 0.40.6. Wind broke a stock bus
+stop sign and forest items, and both repair and re-indexing restored scenery.
+Wind damage stayed off when either mod's relevant toggle was off.
+
 ## Controls / settings
 
 Bind keys in **Options → Controls → Bindings → Gameplay**:
@@ -129,7 +146,8 @@ soft-body physics does the rest:
 
 * **Collision reload hitch.** Removing an object's collision requires BeamNG
   to rebuild static collision (`be:reloadStaticCollision`). On huge maps this
-  can cause a short stutter at the moment something breaks.
+  can cause a short stutter at the moment something breaks. Tornado-caused
+  breaks are grouped so sustained wind rebuilds collision less often.
 * Meshes can't be deformed, so "damage" on objects is shown as leaning, and
   breaking is shown as toppling, flying or collapsing.
 * Classification is name-based. Oddly named modded-map assets fall back to

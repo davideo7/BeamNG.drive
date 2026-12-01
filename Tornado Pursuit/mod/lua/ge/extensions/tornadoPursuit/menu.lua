@@ -82,7 +82,13 @@ local function spawnForm(mod,s,storms)
     if s.motion == 'straight' then integer(mod,s,'heading','Heading (degrees clockwise from north)',0,359) end
     combo(mod,s,'spin','Spin direction',{{'ccw','Counterclockwise'},{'cw','Clockwise'}})
     integer(mod,s,'duration','Duration (seconds, 0 = unlimited)',0,1200)
-    toggle(mod,s,'destruction','Breakable prop destruction')
+    toggle(mod,s,'destruction','Tornado destruction')
+    local world = mod.getDestructibleWorld()
+    if world then
+      local enabled = world.getSettings().enabled
+      im.Text(enabled and 'Destructible World enabled' or 'Destructible World disabled')
+      if im.Button('Repair map objects') then world.resetWorld() end
+    end
     combo(mod,s,'siren','Warning siren',{{'shared','Shared'},{'positional','Fixed warning source'},{'off','Off'}})
     slider(mod,s,'sirenVolume','Warning volume',0,1,'%.2f')
     slider(mod,s,'roarVolume','Vortex roar volume',0,1,'%.2f')

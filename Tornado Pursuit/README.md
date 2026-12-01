@@ -20,7 +20,11 @@ An installable PC mod for solo Freeroam and local split-screen in BeamNG.drive. 
 
 ## Destruction and audio
 
-Wind applies forces to the soft-body vehicle nodes at different points across the vehicle. It also affects existing loose objects that are vehicles in BeamNG’s simulation. The **Breakable props** button in Advanced places a shed and two fences in front of you on East Coast USA. Strong wind breaks those props into animated boards. Ordinary static map trees and buildings stay intact. Simulated flying wood is cosmetic and has a per-quality cap. Detached vehicle parts can receive wind if their sampled nodes are still part of the original soft-body vehicle. Individual detached clusters are not tracked as separate debris.
+Wind applies forces to the soft-body vehicle nodes at different points across the vehicle. It also affects existing loose objects that are vehicles in BeamNG’s simulation. The **Breakable props** button in Advanced places a shed and two fences in front of you on East Coast USA. Strong wind breaks those props into animated boards. With both updated ZIPs installed, **Tornado destruction** also damages eligible
+trees, fences, signs, poles and small structures through Destructible World.
+Destructible World's own enable switch, toughness and category settings apply.
+Despawn clears the storm while its map damage persists until **Repair map
+objects** or a level reload. Simulated flying wood is cosmetic and has a per-quality cap. Detached vehicle parts can receive wind if their sampled nodes are still part of the original soft-body vehicle. Individual detached clusters are not tracked as separate debris.
 
 The default warning is a shared siren. **Fixed warning source** attenuates it from the touchdown point using the closest local player, so both players hear one warning mix. The tornado roar is an independent track whose volume follows the nearest player and funnel.
 
@@ -32,6 +36,7 @@ The default warning is a shared siren. **Fixed warning source** attenuates it fr
 - Used a keyboard and a BeamNG virtual controller to create two local seats. Temporary markers acquired different targets and the second marker followed its seat through a switch from the T-Series to a Covet and a vehicle reset. The mounted mod assigned one tornado to each seat in a two-storm batch and when adding a second tornado.
 - Ran a scripted stationary-vortex near miss with a Covet and a T-Series. Both were inside the wind field and moved without a scripted launch. The field response changes with the vehicle and terrain.
 - Placed the custom shed and fences. All three stayed in place with destruction disabled and broke into flying boards under strong wind with destruction enabled.
+- With Destructible World installed, verified direct wind damage to a stock bus stop sign and forest items. Tornado despawn preserved the map damage, and **Repair map objects** restored it. Also verified two independently targeted tornadoes with both mods active in a two-seat virtual-controller session.
 
 **Code checks**
 
@@ -40,7 +45,7 @@ The default warning is a shared siren. **Fixed warning source** attenuates it fr
 **Still to verify**
 
 - Physical XInput controller behavior with two people driving, split-screen frame rate on other PCs, and audio balance on shared speakers.
-- Base-game scenery destruction, detached-parts tracking and Storm Chaser versus Escape Driver are outside this release. Tornado condensation and scud are layered particles, so the exact look depends on the level’s sky and rain setup.
+- Individual detached-part tracking and Storm Chaser versus Escape Driver are outside this release. Tornado condensation and scud are layered particles, so the exact look depends on the level’s sky and rain setup.
 
 ## Source and packaging
 

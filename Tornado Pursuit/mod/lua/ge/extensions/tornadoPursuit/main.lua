@@ -6,12 +6,15 @@ local visuals = require('ge/extensions/tornadoPursuit/visuals')
 local debris = require('ge/extensions/tornadoPursuit/debris')
 local audio = require('ge/extensions/tornadoPursuit/audio')
 local ui = require('ge/extensions/tornadoPursuit/menu')
+local field = require('common/tornadoPursuitWindField')
+local WORLD_WIND_INTERVAL = .35
 local path = '/settings/tornado_pursuit_davideo7.json'
 local bootPath = '/scripts/tornadoPursuitDavideo7/modScript.lua'
 local available = true
 local settings, storms, held, windVehicles = cfg.sanitize(), {}, {}, {}
 local nextId, windTimer, hudTimer, saveTimer = 0, 0, 0, nil
 local cap = 4
+local worldElapsed = 0
 
 local function notify(text, seconds)
   ui_message(text, seconds or 4, 'tornadoPursuit')
@@ -52,6 +55,35 @@ local function clearWind()
   windVehicles, windTimer = {}, 0
 end
 
+local function stormField(storm, gustSeed)
+  local c, s = storm.pos, storm.settings
+  local gust = .91 + .12*math.sin(storm.age*2.4+storm.phase) + .10*math.sin(storm.age*5.3+gustSeed*.3)
+  return {x=c.x, y=c.y, z=c.z, radius=s.diameter*.5, wind=s.wind, spin=storm.spin, gust=gust}
+end
+
+function M.getDestructibleWorld()
+  local world = rawget(_G, 'destructibleWorld')
+  if world and type(world.applyWind) == 'function' and world.isAvailable() then return world end
+end
+
+local function pushWorldWind(dt)
+  local world = M.getDestructibleWorld()
+  if not world or not world.getSettings().enabled then
+    worldElapsed = 0
+    return
+  end
+  worldElapsed = worldElapsed + dt
+  if worldElapsed < WORLD_WIND_INTERVAL then return end
+  local fields = {}
+  for _, storm in ipairs(storms) do
+    if storm.settings.destruction and storm.age >= storm.delay then
+      fields[#fields+1] = stormField(storm, storm.id)
+    end
+  end
+  if #fields > 0 then world.applyWind(fields, field.sample, worldElapsed) end
+  worldElapsed = 0
+end
+
 local function pushWind()
   local nextVehicles = {}
   for _, vehicle in ipairs(getAllVehicles()) do
@@ -63,8 +95,7 @@ local function pushWind()
         local r = s.diameter * .5
         local dx, dy = p.x-c.x, p.y-c.y
         if dx*dx+dy*dy < (r*5.5+10)^2 and math.abs(p.z-c.z) < 230 then
-          local gust = .91 + .12*math.sin(storm.age*2.4+storm.phase) + .10*math.sin(storm.age*5.3+id*.3)
-          packet[#packet+1] = {x=c.x,y=c.y,z=c.z,radius=r,wind=s.wind,spin=storm.spin,gust=gust}
+          packet[#packet+1] = stormField(storm, id)
         end
       end
     end
@@ -109,6 +140,7 @@ end
 function M.despawn(quiet)
   for _, storm in ipairs(storms) do visuals.remove(storm) end
   storms = {}
+  worldElapsed = 0
   visuals.weather(storms, 0)
   debris.clear()
   audio.clear()
@@ -169,6 +201,7 @@ local function onUpdate(dtReal, dtSim)
   debris.update(storms, players, dt, settings.debris, settings.quality)
   windTimer = windTimer - dt
   if windTimer <= 0 then windTimer = .05; pushWind() end
+  pushWorldWind(dt)
   hudTimer = hudTimer - dt
   if hudTimer <= 0 then
     hudTimer = 1

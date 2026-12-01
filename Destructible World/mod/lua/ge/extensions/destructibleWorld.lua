@@ -28,8 +28,12 @@ local M = {}
 
 local logTag = 'destructibleWorld'
 local SETTINGS_PATH = 'settings/destructibleWorld.json'
+local BOOT_PATH = '/scripts/destructibleWorld/modScript.lua'
+local available = true
 local G = 9.81
 local CELL = 16 -- spatial grid cell size (m)
+local WIND_BATCH_INTERVAL = 1.15
+local WIND_BATCH_SIZE = 7
 local INF = math.huge
 
 local abs, min, max, sqrt, sin, cos, floor, rad, random =
@@ -458,7 +462,7 @@ local grid = {}           -- grid[cx][cy] = { rec, ... }
 local staticCount = 0
 local queryStamp = 0
 local brokenList = {}     -- records broken this session (for repair)
-local damagedList = {}    -- records with leaning applied
+local damagedList = {}    -- records with any accumulated damage
 local debrisList = {}
 local pairsState = {}     -- per vehicle/object pair
 local pending = {}        -- pending contact evaluations
@@ -471,7 +475,12 @@ local forestObj, forestData, forestMode
 local forestCache = {}
 local forestDataCache = {}
 local forestAll           -- fallback grid for forest items when area queries are unavailable
-local stats = { broken = 0, damaged = 0 }
+local stats = { broken = 0, damaged = 0, windBroken = 0 }
+local windForestCursor, nextWindBreakAt = 0, 0
+local windCategories = {
+  traffic_signal=true, sign=true, billboard=true, cone=true, guardrail=true, fence=true,
+  glass=true, vegetation=true, pole=true, tree=true, prop=true, heavy_prop=true, structure=true
+}
 
 local function gridInsert(rec, minx, miny, maxx, maxy, g)
   g = g or grid
@@ -689,7 +698,7 @@ local function makeForestRecord(item)
   return rec
 end
 
-local function forestQuery(cx, cy, cz, r, out)
+local function forestQuery(cx, cy, cz, r, out, limit)
   if not forestData or not settings.affectForest then return out end
   local items
   if forestMode == nil or forestMode == 'circle' then
@@ -719,10 +728,14 @@ local function forestQuery(cx, cy, cz, r, out)
     return out
   end
   if items then
-    for _, it in ipairs(items) do
-      local ok, rec = pcall(makeForestRecord, it)
+    local count = limit and min(#items, limit) or #items
+    local offset = limit and windForestCursor or 0
+    for i = 1, count do
+      local item = items[(offset + i - 1) % #items + 1]
+      local ok, rec = pcall(makeForestRecord, item)
       if ok and rec and not rec.ignored and not rec.broken then out[#out + 1] = rec end
     end
+    if limit and #items > 0 then windForestCursor = (offset + count) % #items end
   end
   return out
 end
@@ -732,20 +745,18 @@ local function removeForestItem(rec)
   if not ok and editor and editor.removeForestItem then
     ok = pcall(editor.removeForestItem, forestData, rec.item)
   end
-  if ok then pcall(function() forestObj:updateCollision() end) end
   return ok
 end
 
 local function restoreForestItem(rec)
   if not rec.data then return false end
-  local ok = pcall(function()
-    local t = rec.item:getTransform()
-    forestData:createNewItem(rec.data, t, rec.scale.x)
+  local ok, added = pcall(function() return forestData:addItem(rec.item) end)
+  if ok and added ~= false then return true end
+  local created
+  ok, created = pcall(function()
+    return forestData:createNewItem(rec.data, rec.item:getTransform(), rec.scale.x)
   end)
-  if not ok and editor and editor.createForestItem then
-    ok = pcall(function() editor.createForestItem(forestData, rec.data, rec.item:getTransform(), rec.scale.x) end)
-  end
-  return ok
+  return ok and created ~= nil and created ~= false
 end
 
 -------------------------------------------------------------------------------
@@ -935,6 +946,14 @@ local function health(rec)
   return rec.energy * settings.toughness - rec.damage
 end
 
+local function addDamage(rec, amount)
+  if rec.damage == 0 then
+    damagedList[#damagedList + 1] = rec
+    stats.damaged = stats.damaged + 1
+  end
+  rec.damage = rec.damage + amount
+end
+
 local function applyLean(rec, dir)
   if rec.kind ~= 'static' or not rec.cat.lean then return end
   local fp = ensureFootprint(rec)
@@ -946,7 +965,7 @@ local function applyLean(rec, dir)
   local pivot = V(fp.c.x, fp.c.y, rec.wmin.z)
   local pos = add(pivot, rotate(sub(rec.pos0, pivot), axis, ang))
   if setPose(rec.obj, pos, rotate(rec.X0, axis, ang), rotate(rec.Y0, axis, ang), rotate(rec.Z0, axis, ang)) then
-    if not rec.leaning then rec.leaning = true; damagedList[#damagedList + 1] = rec end
+    rec.leaning = true
   end
 end
 
@@ -974,10 +993,57 @@ local function breakObject(rec, dir, speed, push)
   if rec.cat.structure and rec.energy > 300000 then
     notify('Structure collapsed!')
   end
+  return true
+end
+
+-- Apply the live game's horizontal wind to nearby, already classified objects.
+-- Destructible World keeps ownership of the originals, collision and debris.
+function M.applyWind(fields, sampleWind, elapsed)
+  if not available or not indexed or not settings.enabled or elapsed <= 0 or editorActive() then return 0 end
+  local seen, broken = {}, 0
+  local canBreak = simTime >= nextWindBreakAt
+  for _, field in ipairs(fields) do
+    local range = field.radius * 1.7
+    local x, y = field.x, field.y
+    local candidates = gridQuery(x-range, y-range, x+range, y+range, {})
+    forestQuery(x, y, field.z, range, candidates, 200)
+    for _, rec in ipairs(candidates) do
+      if broken >= WIND_BATCH_SIZE then return broken end
+      if not seen[rec.key] and not rec.broken and not rec.unbreakable and windCategories[rec.cat.id] then
+        seen[rec.key] = true
+        local h = rec.wmax.z - rec.wmin.z
+        local p = V((rec.wmin.x+rec.wmax.x)*.5, (rec.wmin.y+rec.wmax.y)*.5, rec.wmin.z+h*.5)
+        local wind = sampleWind(p, fields)
+        local dir, speed = norm(flat(wind))
+        if speed >= 23 then
+          local fp = ensureFootprint(rec)
+          local crosswind = V(-dir.y, dir.x, 0)
+          local width = 2 * (fp.ha * abs(dot(crosswind, fp.a)) + fp.hb * abs(dot(crosswind, fp.b)))
+          if rec.cat.trunk then
+            width = clamp(min(rec.wmax.x-rec.wmin.x, rec.wmax.y-rec.wmin.y), h*.16, h*.55)
+          end
+          local exposedArea = width * h * (rec.cat.trunk and .58 or .82)
+          local work = .613 * speed * speed * exposedArea * clamp(h*.17, .25, 2.4)
+          local remaining = health(rec)
+          if work >= remaining then
+            if canBreak and breakObject(rec, dir, speed, .9) then
+              broken = broken + 1
+              stats.windBroken = stats.windBroken + 1
+              nextWindBreakAt = simTime + WIND_BATCH_INTERVAL
+            end
+          elseif settings.damageAccumulation and work >= rec.energy * settings.toughness * .24 then
+            addDamage(rec, work*.21*elapsed)
+          end
+        end
+      end
+    end
+  end
+  return broken
 end
 
 -- Repair everything that was broken or damaged this session
 function M.resetWorld()
+  local needsCollisionReload = collisionDirty or #brokenList > 0
   for _, d in ipairs(debrisList) do removeDebris(d) end
   debrisList = {}
   local forestFailed = 0
@@ -997,18 +1063,22 @@ function M.resetWorld()
     rec.damage = 0
   end
   for _, rec in ipairs(damagedList) do
-    if not rec.broken and rec.pos0 and rec.X0 then setPose(rec.obj, rec.pos0, rec.X0, rec.Y0, rec.Z0) end
+    if rec.leaning and rec.pos0 and rec.X0 then
+      setPose(rec.obj, rec.pos0, rec.X0, rec.Y0, rec.Z0)
+      needsCollisionReload = true
+    end
     rec.leaning = false
     rec.damage = 0
   end
   brokenList, damagedList = {}, {}
   pairsState, pending = {}, {}
-  stats.broken, stats.damaged = 0, 0
+  stats.broken, stats.damaged, stats.windBroken = 0, 0, 0
+  forestAll = nil
+  nextWindBreakAt = simTime
   if forestFailed > 0 then
-    forestAll = nil
     notify(string.format('%d trees could not be restored; reload the level to restore them.', forestFailed))
   end
-  reloadCollision()
+  if needsCollisionReload then reloadCollision() end
   collisionDirty = false
 end
 
@@ -1187,8 +1257,7 @@ local function processPending(dt)
         elseif settings.damageAccumulation then
           local lost = 0.5 * st.mass * (st.sn0 * st.sn0 - max(snNow, 0) ^ 2)
           if lost > 0 then
-            if rec.damage == 0 then stats.damaged = stats.damaged + 1 end
-            rec.damage = rec.damage + lost * 0.8 * (st.factor or 1)
+            addDamage(rec, lost * 0.8 * (st.factor or 1))
             if health(rec) <= 0 then
               breakObject(rec, norm(flat(st.dir)), max(snNow, 1), st.push)
             else
@@ -1270,13 +1339,15 @@ local function clearWorld()
   pairsState, pending, forestCache, forestDataCache = {}, {}, {}, {}
   forestAll, forestObj, forestData, forestMode = nil, nil, nil, nil
   staticCount = 0
-  stats.broken, stats.damaged = 0, 0
+  stats.broken, stats.damaged, stats.windBroken = 0, 0, 0
+  windForestCursor, nextWindBreakAt, collisionDirty = 0, simTime, false
   indexed = false
 end
 
 function M.reindex()
+  if levelLoaded() and (#brokenList > 0 or #damagedList > 0) then M.resetWorld() end
   clearWorld()
-  if not levelLoaded() then return end
+  if not available or not levelLoaded() then return end
   local t0 = os.clock()
   indexStatics()
   findForest()
@@ -1368,6 +1439,7 @@ function M.toggleEnabled()
   pcall(function() ui_message('Destructible World ' .. (settings.enabled and 'enabled' or 'disabled'), 3, logTag) end)
 end
 
+function M.isAvailable() return available end
 function M.getSettings() return settings end
 function M.setSetting(k, v)
   if defaults[k] == nil then return end
@@ -1381,6 +1453,7 @@ end
 -- Hooks
 -------------------------------------------------------------------------------
 local function onUpdate(dtReal, dtSim, dtRaw)
+  if not available then return end
   drawWindow()
   if editorActive() then
     if #brokenList > 0 or #damagedList > 0 then M.resetWorld() end -- never let edited-out objects get saved
@@ -1441,6 +1514,21 @@ end
 
 local function onEditorActivated()
   if #brokenList > 0 or #damagedList > 0 then M.resetWorld() end
+end
+
+function M.onModDeactivated()
+  if available and not FS:fileExists(BOOT_PATH) then
+    if levelLoaded() and (#brokenList > 0 or #damagedList > 0) then M.resetWorld() end
+    clearWorld()
+    showWindow, available = false, false
+  end
+end
+
+function M.onModActivated()
+  if not available and FS:fileExists(BOOT_PATH) then
+    available = true
+    M.reindex()
+  end
 end
 
 M.onUpdate = onUpdate
