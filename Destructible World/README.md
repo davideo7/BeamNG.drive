@@ -13,6 +13,7 @@ them:
 | Guardrail head-on at speed | Segment tears off |
 | Big tree, house, concrete wall at normal speeds | Stops you dead, as in reality (but takes damage) |
 | Small shed or wall, hit by a heavy truck | Collapses |
+| Lightweight shed, shack, kiosk or booth struck by a wind-thrown vehicle | A high-energy hit on its collision mesh can collapse it and let the vehicle pass through |
 | House, boulder, big building, hit by a loaded semi or a tank | Demolished, or badly damaged and finished off with a few more rams |
 
 Hits too weak to break something still damage it. Damage accumulates, poles,
@@ -91,6 +92,38 @@ the same run. A stock bus-stop sign remained in the wind after breaking, rose
 collision. In a separate driving test, a pickup broke a sign with the same
 stock mesh while no storm was active.
 
+### Thrown vehicles and direct tree blowdown
+
+Vehicle impacts work in three dimensions, including while a car rolls or drops
+onto a roof. For a small shed, shack, booth or kiosk, the mod checks the actual
+collision surface and the speed into that surface. Breaking through consumes
+some of the car's momentum. A supported stock building with a single mesh
+collapses as a unit. Large buildings, masonry and separate wall meshes use
+their normal impact resistance.
+
+Direct tornado wind loads a tree at crown height. The model uses expected
+uprooting gusts of 87 mph for softwoods and 91 mph for hardwoods, adjusted for
+crown proportions and the tree's remaining strength. Near the reference gust
+it takes sustained exposure. Stronger gusts can topple a tree sooner, and
+interrupted gusts let the load decay. Real trees also vary with soil and
+root condition. [NWS softwood estimates](https://www.weather.gov/images/oun/efscale/Tree-Softwood.jpg)
+and [NWS hardwood estimates](https://www.weather.gov/images/oun/efscale/Tree-Hardwood.jpg)
+
+Tested in BeamNG.drive 0.40.6.0 build 312033, using collidable East Coast USA
+meshes on Grid, Small, Pure. Tornado Pursuit lifted a stock Covet from rest.
+After the storm was cleared, the airborne car knocked a Douglas fir down 86°
+in one run and broke through the off-road dealership shed in another. The rear
+of the car traveled 44.7 m beyond the shed's far side. An overflight left the
+shed intact. Repair restored both original colliders. With the car about 440 m
+away, a separate direct tornado pass toppled the fir at a measured local gust
+of 43.0 m/s after 4.6 seconds. It had survived the weaker storm.
+
+On East Coast USA itself, a 22.3 m Douglas fir and a 13.4 m oak from the
+original forest both stayed standing in the weak storm. Direct wind in the
+stronger storm toppled them at local crown gusts of 54.8 and 58.2 m/s
+respectively. The game removed their native forest items and Repair restored
+both species at their original coordinates.
+
 ## Controls / settings
 
 Bind keys in **Options → Controls → Bindings → Gameplay**:
@@ -127,11 +160,9 @@ generic_structure, generic_large`.
 
 ## How it works
 
-BeamNG level objects (TSStatic meshes and forest trees) are not physics
-objects. They are baked into a static collision mesh, and the engine does
-not let Lua scripts change a vehicle's velocity. So the mod uses no faked
-forces. It changes *when* an object stops being solid, and BeamNG's own
-soft-body physics does the rest:
+BeamNG bakes level objects such as TSStatic meshes and forest trees into
+static collision. Destructible World releases an object's collision when it
+breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
 
 1. On level load each TSStatic is classified from its mesh name and size and
    gets a break energy in joules. Trees scale with height, poles with height
@@ -146,7 +177,9 @@ soft-body physics does the rest:
    vehicle's impact power is compared with the object's remaining strength:
    * **Flimsy objects** are released one frame before contact, so the car
      passes through almost untouched.
-   * **Sturdy objects** are released partway through the actual crash, after
+   * **Lightweight outbuildings** can release on a confirmed hit to a wall or
+     roof. The car loses speed into the surface as the shell collapses.
+   * **Other sturdy objects** are released partway through the actual crash, after
      `(strength / energy) × crash pulse` seconds. The car crumples and slows
      about as much as the object would have resisted.
    * **Not enough energy**: the car crashes normally and the energy it loses

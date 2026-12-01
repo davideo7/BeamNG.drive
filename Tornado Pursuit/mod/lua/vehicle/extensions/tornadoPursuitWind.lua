@@ -57,6 +57,7 @@ function M.updateGFX(dt)
   local origin = obj:getPosition()
   local forward, up = obj:getDirectionVector(), obj:getDirectionVectorUp()
   local right = forward:cross(up)
+  local horizontalArea = math.abs(up.z)*width*length + math.abs(right.z)*length*height + math.abs(forward.z)*width*height
   local maxForce = mass * 23
   for _, sample in ipairs(samples) do
     local pos = origin + obj:getNodePosition(sample.id)
@@ -70,8 +71,22 @@ function M.updateGFX(dt)
       if speed > EPS then
         local projected = math.abs(relative:dot(forward))*frontArea + math.abs(relative:dot(right))*sideArea
           + math.abs(relative:dot(up))*planArea
-        local drag = math.min(maxForce/speed, .62*projected)*sample.exposed*math.min(1,sample.influence*3)
-        obj:applyForceVectorTime(sample.id, relative*drag, math.min(dt,.05))
+        local exposed = sample.exposed*math.min(1,sample.influence*3)
+        local drag = math.min(maxForce/speed, .62*projected)
+        local force = relative*drag
+        -- Crossflow reaching the underside can loft the car. Rising with the updraft unloads it.
+        local updraft = math.min(sample.wind.z,relative.z)
+        if updraft > 12 then
+          local side = relative:dot(right)
+          local axial = relative:dot(forward)
+          local wind2 = sample.wind.x^2+sample.wind.y^2
+          local pressure = .613*math.min(.48*side*side+.17*axial*axial,.48*wind2)
+          force.z = force.z + pressure*horizontalArea*math.min(1,(updraft-12)/24)
+          local limit = mass*32
+          local squared = force:squaredLength()
+          if squared > limit*limit then force = force*(limit/math.sqrt(squared)) end
+        end
+        obj:applyForceVectorTime(sample.id, force*exposed, math.min(dt,.05))
       end
     end
   end

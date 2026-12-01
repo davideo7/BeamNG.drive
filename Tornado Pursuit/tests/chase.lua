@@ -77,6 +77,11 @@ assert(still.x>0 and still.y>0 and still.z>0)
 stormWind.vx=20
 local advancing = field.sample(vec3(0,-40,0),{stormWind})
 assert(advancing.x>still.x and advancing.y==still.y)
+stormWind.vx, stormWind.coreX, stormWind.coreY = 0, 33, -19
+local center = field.sample(vec3(0,0,0),{stormWind})
+assert(center.x==33 and center.y==-19 and center.z>0)
+local rim = field.sample(vec3(0,-40,0),{stormWind})
+assert(rim.x==still.x and rim.y==still.y)
 local outside, influence = field.sample(vec3(276,0,0),{stormWind})
 assert(influence==0 and outside.x==0 and outside.y==0 and outside.z==0)
 

@@ -46,6 +46,27 @@ objects** or a level reload. Simulated flying wood is cosmetic and has a per-qua
 
 The default warning is a shared siren. **Fixed warning source** attenuates it from the touchdown point using the closest local player, so both players hear one warning mix. The tornado roar is an independent track whose volume follows the nearest player and funnel.
 
+### Wind-thrown vehicles and trees
+
+A strong updraft and crosswind can get under a vehicle, roll it and carry it
+off the ground. The force changes with the vehicle's attitude, exposed area,
+mass and velocity relative to the air. After the wind lets go, the vehicle
+keeps its momentum and BeamNG simulates its flight.
+
+With Destructible World enabled, a thrown vehicle can knock down a collidable
+tree or break through a lightweight shed, shack, booth or kiosk. A hard impact
+on the actual wall or roof can collapse a supported single-piece building.
+The whole mesh gives way. Larger buildings and masonry retain their own
+structural resistance. **Tornado destruction** controls wind acting directly on
+scenery. Destructible World's vehicle collisions still work when that switch is off.
+
+Trees also respond to the gust at their crown, including under the middle of
+a stationary tornado. Reference uprooting gusts are 87 mph for softwoods and
+91 mph for hardwoods. Gust duration, crown proportions, existing damage and
+your toughness setting affect which trees fall. The model approximates the
+published estimates without simulating individual roots or soil.
+[National Weather Service tree damage indicators](https://www.weather.gov/oun/efscale)
+
 ## Validation
 
 **In BeamNG.drive 0.40.6.0 build 312033 on East Coast USA**
@@ -94,9 +115,37 @@ The default warning is a shared siren. **Fixed warning source** attenuates it fr
   Checked both destruction switches, all three demo props, and a vehicle
   breaking a test sign with stock geometry while no tornado was present.
 
+**Airborne impacts in BeamNG.drive 0.40.6.0 build 312033**
+
+On Grid, Small, Pure, placed stock East Coast USA meshes with their original
+collision. A stationary 120 m tornado with wind set to 115 m/s lifted a stock
+Ibishu Covet from rest. Direct wind damage was switched off, and the tornado
+was cleared while the car was still airborne. Destructible World recorded the
+vehicle ID responsible for both impacts.
+
+| Test | Observed in Freeroam |
+|---|---|
+| Covet into a 13.4 m Douglas fir | The car struck the trunk while airborne. The tree fell 86° and lost collision. Repair restored the trunk. |
+| Covet into the off-road dealership shed | The car struck a solid wall of the 7.4 m deep shed. Its rear cleared the far wall and traveled another 44.7 m. Repair restored the wall. |
+| Covet passing above the shed | The building stayed upright and its wall still blocked a collision probe. |
+| Tornado centered over the fir, vehicle about 440 m away | The fir survived six seconds at the 25 m/s storm setting. At a 60 m/s setting it toppled after 4.6 seconds, with a 43.0 m/s (96 mph) horizontal gust measured at its crown. Repair restored collision. |
+
+On East Coast USA, also centered the tornado over two naturally placed forest
+trees. Both survived the weak storm. Direct wind then toppled a 22.3 m Douglas
+fir at a local gust of 54.8 m/s and a 13.4 m oak at 58.2 m/s. Each tree left
+the forest collision data, and Repair returned it to its original position.
+
+Repeated the two-High-storm benchmark above with the airborne-impact ZIPs.
+The median was **191 FPS solo** and **91 FPS with two local views** across three
+12-second runs each, compared with 161 and 56 before the performance work.
+Each storm retained 105 emitters. Wind broke 70 map objects per run in both
+modes. Solo samples ranged from 147 to 194 FPS and split-screen samples ranged
+from 73 to 91. Full-map collision rebuilds still caused hitches, with a median
+99th-percentile frame time of 10.4 ms solo and 190.8 ms in split-screen.
+
 **Code checks**
 
-- Parsed the Lua, JSON and Collada files and checked the ZIP CRCs. `luajit tests/chase.lua` checks the distance and countdown calculations, independent stat rolls, and the chase target through a change of vehicle.
+- Parsed the Lua, JSON and Collada files and checked the ZIP CRCs. `luajit tests/chase.lua` checks distance, countdowns, independent stat rolls, chase targets through vehicle changes and the wind inside the vortex core.
 
 **Still to verify**
 

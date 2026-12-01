@@ -227,10 +227,15 @@ local categoriesById = {}
 for _, c in ipairs(categoryList) do categoriesById[c.id] = c end
 for _, c in ipairs({ genericSmall, genericMedium, genericTall, genericStructure, genericLarge }) do categoriesById[c.id] = c end
 
+local function lightShellName(name)
+  return name:find('shed',1,true) or name:find('shack',1,true) or name:find('kiosk',1,true) or name:find('booth',1,true)
+end
+
 -- maxD (optional): largest object dimension, used to skip size-limited categories
 local function matchCategory(name, maxD)
   -- 'street' contains 'tree'; neutralize it before matching
   name = name:gsub('street', 'strt')
+  if lightShellName(name) then name = name:gsub('off[_%- ]?road', 'offtrail') end
   for _, c in ipairs(categoryList) do
     if not (c.maxSize and maxD and maxD > c.maxSize) then
       for _, p in ipairs(c.patterns) do
@@ -295,12 +300,12 @@ local function classify(name, dx, dy, dz)
 end
 
 -------------------------------------------------------------------------------
--- Swept oriented-box test in 2D (vehicle moving, object static)
+-- Horizontal oriented-box sweep with an optional vertical overlap interval.
 -------------------------------------------------------------------------------
 -- vehicle: center vc, unit axes vp (forward) vq (right), half extents ve, vf, velocity vel
 -- object:  center oc, unit axes oa, ob, half extents oha, ohb
 -- returns tEnter, tExit, contactAxis (unit, along motion), closingSpeed  or nil
-local function sweptOBB(vc, vp, vq, ve, vf, vel, oc, oa, ob, oha, ohb, T)
+local function sweptOBB(vc, vp, vq, ve, vf, vel, oc, oa, ob, oha, ohb, T, zmin, zmax, bottom, top)
   local axes = { oa, ob, vp, vq }
   local tEnter, tExit = -INF, INF
   local nAxis, nS
@@ -324,11 +329,23 @@ local function sweptOBB(vc, vp, vq, ve, vf, vel, oc, oa, ob, oha, ohb, T)
     if t1 < tExit then tExit = t1 end
     if tEnter > tExit then return nil end
   end
+  if zmin then
+    local vz = vel.z
+    if abs(vz) < 1e-6 then
+      if zmax < bottom or zmin > top then return nil end
+    else
+      local a, b = (bottom-zmax)/vz, (top-zmin)/vz
+      if a > b then a,b = b,a end
+      if a > tEnter then tEnter, nAxis, nS = a, UP, vz end
+      tExit = min(tExit,b)
+      if tEnter > tExit then return nil end
+    end
+  end
   if tExit < 0 or tEnter > T then return nil end
   local dir, closing
   if nAxis and tEnter >= 0 then
     local sg = nS >= 0 and 1 or -1
-    dir = V(nAxis.x * sg, nAxis.y * sg, 0)
+    dir = V(nAxis.x * sg, nAxis.y * sg, (nAxis.z or 0) * sg)
     closing = abs(nS)
   else
     -- already overlapping: use direction from vehicle toward object
@@ -482,6 +499,7 @@ local forestAll           -- fallback grid for forest items when area queries ar
 local stats = { broken = 0, damaged = 0, windBroken = 0 }
 local nextWindBreakAt = 0
 local windPass, debrisWindUntil = 0, 0
+local windEpisode = 0
 local windCategories = {
   traffic_signal=true, sign=true, billboard=true, cone=true, guardrail=true, fence=true,
   glass=true, vegetation=true, pole=true, tree=true, prop=true, heavy_prop=true, structure=true
@@ -562,8 +580,13 @@ local function makeStaticRecord(obj)
   local cat, energy = classify(name, dx, dy, dz)
   if not cat then return nil end
   local id = getObjId(obj)
+  local file = shape:lower():match('([^/\\]+)$') or ''
+  local lightShell = cat.id == 'structure' and max(dx,dy) <= 24 and dz <= 8
+    and lightShellName(file)
+    and not (file:find('concrete',1,true) or file:find('masonry',1,true) or file:find('brick',1,true))
   return {
-    kind = 'static', obj = obj, key = 's' .. tostring(id), cat = cat, energy = energy,
+    kind = 'static', obj = obj, id = id, key = 's' .. tostring(id), cat = cat, energy = energy,
+    shellBaseEnergy = lightShell and max(cat.min, cat.perM3*dx*dy*dz) or nil,
     shape = shape, wmin = wmin, wmax = wmax, damage = 0, name = name,
   }
 end
@@ -1006,7 +1029,7 @@ local function applyLean(rec, dir)
   end
 end
 
-local function breakObject(rec, dir, speed, push)
+local function breakObject(rec, dir, speed, push, vehicleId)
   if rec.broken then return end
   ensureFootprint(rec)
   if rec.kind == 'static' then
@@ -1023,6 +1046,7 @@ local function breakObject(rec, dir, speed, push)
     end
   end
   rec.broken = true
+  rec.breakSource, rec.impactVehicle, rec.breakSpeed = vehicleId and 'vehicle' or 'wind', vehicleId, speed
   brokenList[#brokenList + 1] = rec
   stats.broken = stats.broken + 1
   if rec.collidable ~= false then collisionDirty = true end
@@ -1033,24 +1057,49 @@ local function breakObject(rec, dir, speed, push)
   return true
 end
 
+local function loadTree(rec, wind, speed2, elapsed, canBreak)
+  if not rec.treeWindResistance then
+    local name = rec.shape:lower()
+    local conifer = name:find('fir',1,true) or name:find('pine',1,true) or name:find('spruce',1,true)
+      or name:find('cedar',1,true) or name:find('cypress',1,true) or name:find('redwood',1,true) or name:find('hemlock',1,true)
+    -- NWS EF tree indicators put the expected uprooting gust at 87 mph (softwood) or 91 mph (hardwood).
+    local reference = (conifer and 87 or 91)*.44704
+    local h = max(.5,rec.wmax.z-rec.wmin.z)
+    local crownRatio = min(rec.wmax.x-rec.wmin.x,rec.wmax.y-rec.wmin.y)/h
+    local exposure = clamp(1.08-.16*crownRatio,.89,1.08)
+    local defaultEnergy = clamp(15000*(h/5)^2.5,2500,5e6)
+    rec.treeWindResistance = (reference*exposure)^2/defaultEnergy
+  end
+  local load = speed2 / max(1,rec.treeWindResistance*health(rec))
+  local gap = simTime-(rec.treeWindAt or -INF)
+  local previous = rec.windEpisode == windEpisode and (rec.treeWindDose or 0) or 0
+  local dose = max(0,previous-2*max(0,gap-elapsed))
+  -- About three seconds at the reference gust. Well above it a shorter gust can uproot the tree.
+  if load >= 1 then dose = min(3,dose+elapsed*load*load) else dose = max(0,dose-elapsed*2) end
+  rec.windEpisode, rec.treeWindAt, rec.treeWindDose = windEpisode, simTime, dose
+  if dose >= 3 and canBreak and speed2 > 0 then
+    local speed = sqrt(speed2)
+    return breakObject(rec,V(wind.x/speed,wind.y/speed,0),speed,.9)
+  end
+  return false
+end
+
 local function loadScenery(rec, fields, sampleWind, elapsed, canBreak)
   if rec.windPass == windPass or rec.broken or rec.unbreakable or not windCategories[rec.cat.id] then return false end
   rec.windPass = windPass
   local h = rec.wmax.z-rec.wmin.z
   if not rec.windPoint then
-    rec.windPoint = V((rec.wmin.x+rec.wmax.x)*.5, (rec.wmin.y+rec.wmax.y)*.5, rec.wmin.z+h*.5)
+    rec.windPoint = V((rec.wmin.x+rec.wmax.x)*.5, (rec.wmin.y+rec.wmax.y)*.5, rec.wmin.z+h*(rec.cat.trunk and .65 or .5))
   end
   local wind = sampleWind(rec.windPoint, fields)
   local speed2 = wind.x*wind.x + wind.y*wind.y
+  if rec.cat.trunk then return loadTree(rec,wind,speed2,elapsed,canBreak) end
   if speed2 < 23*23 then return false end
   local speed = sqrt(speed2)
   local ux, uy = wind.x/speed, wind.y/speed
   local fp = ensureFootprint(rec)
   local width = 2*(fp.ha*abs(ux*fp.a.y-uy*fp.a.x) + fp.hb*abs(ux*fp.b.y-uy*fp.b.x))
-  if rec.cat.trunk then
-    width = clamp(min(rec.wmax.x-rec.wmin.x, rec.wmax.y-rec.wmin.y), h*.16, h*.55)
-  end
-  local area = width*h*(rec.cat.trunk and .58 or .82)
+  local area = width*h*.82
   local work = .613*speed2*area*clamp(h*.17, .25, 2.4)
   if work >= health(rec) then
     return canBreak and breakObject(rec, V(ux,uy,0), speed, .9)
@@ -1067,6 +1116,7 @@ local function loadScenery(rec, fields, sampleWind, elapsed, canBreak)
 end
 
 function M.clearWind()
+  windEpisode = windEpisode+1
   debrisWindUntil = 0
   for _, d in ipairs(debrisList) do d.wind = nil end
 end
@@ -1080,7 +1130,16 @@ function M.applyWind(fields, sampleWind, elapsed)
   for _, field in ipairs(fields) do
     local range = field.radius * 1.7
     local x, y = field.x, field.y
-    local candidates = gridQuery(x-range, y-range, x+range, y+range, {})
+    -- Revisit trees directly under the core while the wider forest query rotates
+    -- through its bounded sample. Each tree still receives at most one dose per pass.
+    local core = min(10,field.radius*.18)
+    local close = gridQuery(x-core, y-core, x+core, y+core, {})
+    forestQuery(x,y,field.z,core,close,36)
+    local candidates = {}
+    for _, rec in ipairs(close) do
+      if rec.cat.trunk then candidates[#candidates+1] = rec end
+    end
+    gridQuery(x-range, y-range, x+range, y+range, candidates)
     forestQuery(x, y, field.z, range, candidates, 200)
     if #candidates > 0 then areas[#areas+1] = {records=candidates, nextIndex=1} end
   end
@@ -1119,6 +1178,7 @@ end
 
 -- Repair everything that was broken or damaged this session
 function M.resetWorld()
+  windEpisode = windEpisode+1
   local needsCollisionReload = collisionDirty
   for _, d in ipairs(debrisList) do removeDebris(d) end
   debrisList = {}
@@ -1137,6 +1197,7 @@ function M.resetWorld()
       forestCache[rec.key] = nil
     end
     rec.broken = false
+    rec.breakSource, rec.impactVehicle, rec.breakSpeed = nil, nil, nil
     rec.damage = 0
   end
   for _, rec in ipairs(damagedList) do
@@ -1236,12 +1297,12 @@ local function getVehState(veh)
   requestMass(veh, id)
   local mass = vehMass[id] or 1500
   local factor = impactFactor(mass, dims)
-  if vel.x*vel.x+vel.y*vel.y < settings.minImpactSpeed^2 then
+  if dot(vel,vel) < settings.minImpactSpeed^2 then
     -- Pending contacts still need the velocity of a vehicle that just came to a stop.
     return {id=id, vel=vel, mass=mass, factor=factor}
   end
-  local center
-  pcall(function() center = P(veh:getSpawnWorldOOBB():getCenter()) end)
+  local center, box
+  pcall(function() box = veh:getSpawnWorldOOBB(); center = P(box:getCenter()) end)
   if not center then center = getPos(veh) end
   if not center then return nil end
   local fwd
@@ -1249,11 +1310,19 @@ local function getVehState(veh)
   fwd = fwd and norm(flat(fwd)) or V(0, 1, 0)
   if len(fwd) < 0.5 then fwd = V(0, 1, 0) end
   local right = V(fwd.y, -fwd.x, 0)
+  local e, f, halfHeight = dims.L*.5, dims.W*.5, dims.H*.5
+  local half, x, y, z
+  if box then
+    half = box:getHalfExtents()
+    x, y, z = box:getAxis(0), box:getAxis(1), box:getAxis(2)
+    e = abs(dot(x,fwd))*half.x + abs(dot(y,fwd))*half.y + abs(dot(z,fwd))*half.z
+    f = abs(dot(x,right))*half.x + abs(dot(y,right))*half.y + abs(dot(z,right))*half.z
+    halfHeight = abs(x.z)*half.x + abs(y.z)*half.y + abs(z.z)*half.z
+  end
   return {
     id = id, veh = veh, vel = vel, c = center, p = fwd, q = right,
-    e = dims.L * 0.5, f = dims.W * 0.5,
-    zmin = center.z - dims.H * 0.5, zmax = center.z + dims.H * 0.5,
-    mass = mass,
+    e = e, f = f, zmin = center.z-halfHeight, zmax = center.z+halfHeight,
+    mass = mass, half = half, axisX = x, axisY = y, axisZ = z,
     factor = factor,
     push = clamp((mass / 1500) ^ 0.25, 0.8, 1.6), -- heavier vehicles throw debris harder
   }
@@ -1262,14 +1331,55 @@ end
 -------------------------------------------------------------------------------
 -- Impact logic
 -------------------------------------------------------------------------------
+local function tryShellImpact(vs, rec, dt)
+  if not (Engine and Engine.castRay and vs.half) then return end
+  local width = min(vs.e,vs.f)*2
+  local patch = 32000+18000*min(4,width*(vs.zmax-vs.zmin))
+  local cost = patch*max(0,health(rec))/rec.shellBaseEnergy
+  local dir, speed = norm(vs.vel)
+  if .5*vs.mass*speed*speed*vs.factor < 1.5*cost then return end
+  local motion = vec3(dir.x,dir.y,dir.z)
+  local center = vec3(vs.c.x,vs.c.y,vs.c.z)
+  local a,b,c = vs.axisX,vs.axisY,vs.axisZ
+  local ex,ey,ez = vs.half.x,vs.half.y,vs.half.z
+  -- Probe the leading face of the rolling car, including its corners. Each short
+  -- ray must hit this exact object's collision mesh before the wall can give way.
+  if abs(dot(dir,b)) > abs(dot(dir,a)) then a,b,ex,ey=b,a,ey,ex end
+  if abs(dot(dir,c)) > abs(dot(dir,a)) then a,c,ex,ez=c,a,ez,ex end
+  local front = center+a*(dot(dir,a)>=0 and ex or -ex)
+  local across,up = b*(ey*.85), c*(ez*.85)
+  local travel = min(2,speed*(dt+.025))+.06
+  for i=0,4 do
+    local tip = front
+    if i>0 then tip=front+(i%2==0 and across or -across)+(i<=2 and up or -up) end
+    local hit = Engine.castRay(tip-motion*.55,tip+motion*travel,false,false)
+    if hit and hit.obj and hit.norm and getObjId(hit.obj) == rec.id then
+      local nx,ny,nz = hit.norm.x,hit.norm.y,hit.norm.z
+      local closing = -(vs.vel.x*nx+vs.vel.y*ny+vs.vel.z*nz)
+      if closing >= settings.minImpactSpeed and .5*vs.mass*closing^2*vs.factor >= 1.5*cost then
+        -- A stock single-piece shed loses its entire collider. Charge the struck wall's
+        -- energy against the car's normal momentum while preserving glancing motion.
+        local loss = closing-sqrt(max(0,closing^2-2*cost/(vs.mass*vs.factor)))
+        if breakObject(rec,norm(flat(vs.vel)),closing,vs.push,vs.id) then
+          vs.veh:queueLuaCommand(string.format(
+            'local n=vec3(%.8f,%.8f,%.8f) local loss=math.min(%.5f,math.max(0,-obj:getVelocity():dot(n))) if loss>0 then thrusters.applyAccel(n*(loss/.04),.04) end',
+            nx,ny,nz,loss))
+          return true
+        end
+      end
+    end
+  end
+end
+
 local function handleCandidate(vs, rec, dt)
   if rec.broken or rec.unbreakable then return end
-  -- vertical overlap: ignore things we drive over or under
-  if rec.wmax.z < vs.zmin + 0.3 or rec.wmin.z > vs.zmax then return end
+  local T = max(settings.lookahead, dt * 2.5)
+  local dz = vs.vel.z*T
+  if rec.wmax.z < vs.zmin+min(0,dz) or rec.wmin.z > vs.zmax+max(0,dz) then return end
   local fp = ensureFootprint(rec)
   if not fp.c then return end
-  local T = max(settings.lookahead, dt * 2.5)
-  local tEnter, _, dir, closing = sweptOBB(vs.c, vs.p, vs.q, vs.e, vs.f, vs.vel, fp.c, fp.a, fp.b, fp.ha, fp.hb, T)
+  local tEnter, _, dir, closing = sweptOBB(vs.c,vs.p,vs.q,vs.e,vs.f,vs.vel,fp.c,fp.a,fp.b,fp.ha,fp.hb,T,
+    vs.zmin,vs.zmax,rec.wmin.z,rec.wmax.z)
   local key = tostring(vs.id) .. '|' .. rec.key
   local st = pairsState[key]
   if not tEnter then return end
@@ -1280,12 +1390,13 @@ local function handleCandidate(vs, rec, dt)
     pairsState[key] = st
   end
   st.seen = simTime
+  if rec.shellBaseEnergy and tEnter <= dt+.035 and tryShellImpact(vs,rec,dt) then return end
   if st.ignore or st.contact then return end
   if st.cooldownUntil and simTime < st.cooldownUntil then return end
   -- long thin objects (guardrails, fences, walls) are usually chained segments:
   -- only the velocity across their long axis loads them, never along it
   local longH, shortH = max(fp.ha, fp.hb), min(fp.ha, fp.hb)
-  if longH > 3 * shortH and longH > 1 then
+  if dir.z == 0 and longH > 3 * shortH and longH > 1 then
     local n = (fp.ha < fp.hb) and fp.a or fp.b
     local s = vs.vel.x * n.x + vs.vel.y * n.y
     local sg = s >= 0 and 1 or -1
@@ -1302,7 +1413,7 @@ local function handleCandidate(vs, rec, dt)
     local pre = rec.cat.flimsy or (frac <= settings.preBreakFraction and fp.maxDim < 3 and not rec.cat.structure)
     if pre then
       if tEnter <= dt * 1.2 then
-        breakObject(rec, norm(flat(vs.vel)), closing, vs.push)
+        breakObject(rec, norm(flat(vs.vel)), closing, vs.push, vs.id)
       end
       return
     end
@@ -1312,7 +1423,7 @@ local function handleCandidate(vs, rec, dt)
     st.contact = true
     st.contactAt = simTime + max(tEnter, 0)
     st.dir, st.sn0, st.vid, st.rec, st.willBreak, st.mass = dir, closing, vs.id, rec, willBreak, vs.mass
-    st.factor, st.push = vs.factor, vs.push
+    st.factor, st.push, st.travelDir = vs.factor, vs.push, norm(flat(vs.vel))
     if willBreak then
       st.evalAt = st.contactAt + max(st.frac * settings.crashPulse, dt * 0.9)
     else
@@ -1330,20 +1441,20 @@ local function processPending(dt)
       local vs = vehStates[st.vid]
       local rec = st.rec
       if vs and not rec.broken then
-        local snNow = vs.vel.x * st.dir.x + vs.vel.y * st.dir.y
+        local snNow = dot(vs.vel,st.dir)
         local decel = st.sn0 - snNow
         local realHit = decel >= max(0.8, 0.1 * st.sn0)
         if not realHit then
           -- predicted contact never happened (open structure, gap...): stop watching this pair
           st.ignore = true
         elseif st.willBreak then
-          breakObject(rec, norm(flat(st.dir)), max(snNow, st.sn0 * 0.3), st.push)
+          breakObject(rec, st.travelDir, st.sn0, st.push, st.vid)
         elseif settings.damageAccumulation then
           local lost = 0.5 * st.mass * (st.sn0 * st.sn0 - max(snNow, 0) ^ 2)
           if lost > 0 then
             addDamage(rec, lost * 0.8 * (st.factor or 1))
             if health(rec) <= 0 then
-              breakObject(rec, norm(flat(st.dir)), max(snNow, 1), st.push)
+              breakObject(rec, st.travelDir, st.sn0, st.push, st.vid)
             else
               applyLean(rec, st.dir)
             end

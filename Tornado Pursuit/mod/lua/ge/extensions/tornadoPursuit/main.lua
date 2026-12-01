@@ -57,9 +57,13 @@ local function collectWindFields()
       local c, s = storm.pos, storm.settings
       local r = s.diameter*.5*(1-.64*storm.rope)
       local phase = storm.age*.82 + storm.phase
+      local wind = s.wind*(1-.64*storm.rope)
+      local coreAngle = storm.phase + storm.spin*storm.age*.66
+      local coreGust = wind*(.70+.09*math.sin(phase*1.8))
       local surfaceZ = storm.fxLayout and storm.fxLayout.waterZ or c.z
-      windFields[#windFields+1] = {x=c.x, y=c.y, z=surfaceZ, radius=r, wind=s.wind*(1-.64*storm.rope), spin=storm.spin,
+      windFields[#windFields+1] = {x=c.x, y=c.y, z=surfaceZ, radius=r, wind=wind, spin=storm.spin,
         limitSquared=(r*5.5)^2, vx=storm.vx, vy=storm.vy, destruction=s.destruction,
+        coreX=math.cos(coreAngle)*coreGust, coreY=math.sin(coreAngle)*coreGust,
         gust=.92+.13*math.sin(storm.age*2.4+storm.phase),
         gustX=.12*math.cos(phase), gustY=.12*math.sin(phase)}
     end

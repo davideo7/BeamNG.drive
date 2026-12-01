@@ -19,6 +19,11 @@ function M.sample(p, fields)
       local drift = envelope*heightFade*.37
       vx = vx + (-dy*f.spin*swirl - dx*intake)/divisor + f.vx*drift
       vy = vy + ( dx*f.spin*swirl - dy*intake)/divisor + f.vy*drift
+      -- A moving gust crosses the inner core even where the mean swirl cancels.
+      local core = math.max(0,1-r/.80)
+      local coreWeight = core*core*(3-2*core)*heightFade
+      vx = vx + (f.coreX or 0)*coreWeight
+      vy = vy + (f.coreY or 0)*coreWeight
       vz = vz + f.wind*math.exp(-((r-0.44)/0.82)^2)*0.49*heightFade
       influence = math.max(influence, envelope)
     end
