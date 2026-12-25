@@ -1,4 +1,4 @@
-"""Build the original break sounds, particle sprites, particle datablocks and rubble meshes."""
+"""Build the original break sounds, particle sprites and particle datablocks."""
 import json
 import subprocess
 from pathlib import Path
@@ -177,145 +177,113 @@ def save_sprite(name, light, opacity):
 
 
 def sprites():
+    """Four different puffs, chips and leaves on one sheet each, so that no two particles have to look alike."""
     size = 128
     y, x = np.mgrid[-1:1:complex(size), -1:1:complex(size)]
-    rng = np.random.default_rng(6201)
-    cloud = smooth_noise(rng, size, ((4, .42), (9, .28), (19, .18), (41, .12)))
-    edge = np.clip(1-(x*x+y*y)*1.05, 0, 1)
-    save_sprite("dust", .62+.42*(cloud-.5)-.10*y, np.clip(.12+.45*np.exp(-3*(x*x+y*y))+(cloud-.42)*1.6, 0, 1)*edge)
+    light, opacity = np.zeros((2*size, 2*size)), np.zeros((2*size, 2*size))
+    for cell in range(4):
+        rng = np.random.default_rng(6201+cell)
+        cloud = smooth_noise(rng, size, ((3, .30), (6, .30), (13, .20), (27, .12), (55, .08)))
+        # Bend the outline so that a puff is a cluster of billows and not a disc.
+        lumps = smooth_noise(rng, size, ((4, .6), (9, .4)))-.5
+        reach = np.hypot(x+.10*lumps, y)*(1+.75*lumps)
+        body = np.clip(1.18-reach*1.25, 0, 1)**1.3
+        edge = np.clip(1-np.maximum(abs(x), abs(y))**6, 0, 1)
+        row, col = cell//2*size, cell % 2*size
+        soft = smooth_noise(np.random.default_rng(6201+cell), size, ((3, .30), (6, .30), (13, .20)))
+        slope = np.gradient(soft, axis=0)*size/2   # lit from above
+        light[row:row+size, col:col+size] = .76+.40*(cloud-.5)-.16*y+.10*slope
+        opacity[row:row+size, col:col+size] = np.clip(body*(.55+1.9*(cloud-.36)), 0, 1)*edge
+    save_sprite("dust", light, opacity)
 
     size = 32
     y, x = np.mgrid[-1:1:complex(size), -1:1:complex(size)]
-    jag = .10*np.sin(x*9)+.06*np.sin(x*23+1)
-    save_sprite("chip", .72+.35*y+.1*np.sin(x*31), np.clip((.24-np.abs(y+.25*x+jag)-.10*np.abs(x))*14, 0, 1)*(np.abs(x) < .9))
-    leaf = .46*np.clip(1-(x/.88)**2, 0, 1)**.8
-    save_sprite("leaf", .70-.30*np.exp(-(y/.05)**2)+.12*np.sin(x*17+np.abs(y)*9), np.clip((leaf-np.abs(y))*12, 0, 1))
+    light, opacity = np.zeros((64, 64)), np.zeros((64, 64))
+    for cell in range(4):
+        rng = np.random.default_rng(6301+cell)
+        if cell < 2:                                    # slivers of wood
+            jag = .06*np.sin(x*4+cell*2)+.02*np.sin(x*17+1)
+            shape = (.20+.07*cell-np.abs(y+.22*x+jag)-.12*np.abs(x))*14*(np.abs(x) < .9)
+            shade = .78+.55*(y+.22*x+jag)
+        else:                                           # angular grit and glass
+            angles = np.arange(5)*2*np.pi/5+rng.uniform(-.5, .5, 5)
+            shape = (1-np.max([(x*np.cos(a)+y*np.sin(a))/rng.uniform(.42, .8) for a in angles], 0))*9
+            shade = .72+.30*np.sign(x*.8-y+.1)*np.clip(np.abs(x*.8-y+.1)*8, 0, 1)
+        row, col = cell//2*size, cell % 2*size
+        light[row:row+size, col:col+size], opacity[row:row+size, col:col+size] = shade, np.clip(shape, 0, 1)
+    save_sprite("chip", light, opacity)
+
+    for cell in range(4):
+        if cell < 3:
+            half = (.46, .34, .40)[cell]*np.clip(1-(x/.88)**2, 0, 1)**(.8, .7, 1.2)[cell]
+            shape, shade = (half-np.abs(y+(.18*x*x-.08)*(cell == 1)))*12, .72-.30*np.exp(-(y/.05)**2)+.12*np.sin(x*17+np.abs(y)*9)
+        else:                                           # a few needles
+            shape = np.max([(.085-np.abs(y-k*(x+.9)))*22 for k in (-.35, -.12, .10, .33)], 0)*(np.abs(x) < .9)
+            shade = .72+.1*x
+        row, col = cell//2*size, cell % 2*size
+        light[row:row+size, col:col+size], opacity[row:row+size, col:col+size] = shade, np.clip(shape, 0, 1)
+    save_sprite("leaf", light, opacity)
+
+    # A spark: bright head at the right, tail to the left. Oriented particles run along u.
+    glow = np.exp(-(y/(.05+.10*np.clip((x+1)/2, 0, 1)))**2)*np.clip((x+.95)/1.6, 0, 1)**1.5*np.clip((.92-x)*8, 0, 1)
+    save_sprite("spark", np.ones_like(glow), np.clip(glow*1.3, 0, 1))
 
 
 def datablocks():
     blocks = {"dwEmitterNode": {"class": "ParticleEmitterNodeData", "timeMultiple": 1}}
-    # name: sprite, sizes, colour, opacity, life ms, period ms, speed, spread, gravity, drag
+    every, slivers, grit = (0, 1, 2, 3), (0, 1), (2, 3)
+    # name: sprite, its cells, sizes, colours, opacity, life ms, period ms, speed, angles from the vertical, gravity, drag
     kinds = {
-        "Dust": ("dust", (.5, 1.1, 1.7, 2.3), (.55, .50, .43), .34, 1500, 22, 1.7, 80, -.02, 1.4),
-        "Cloud": ("dust", (1.8, 3.6, 5.2, 6.8), (.56, .52, .46), .42, 3200, 42, 3.4, 84, -.015, 1.1),
-        "Splinter": ("chip", (.17, .17, .16, .14), (.52, .36, .20), 1, 1000, 9, 5.5, 75, 1, .3),
-        "Grit": ("chip", (.12, .12, .11, .10), (.56, .53, .48), 1, 900, 9, 4.8, 75, 1, .3),
-        "Glint": ("chip", (.09, .09, .08, .07), (.78, .90, .92), .85, 850, 7, 5.0, 80, 1, .2),
-        "Leaf": ("leaf", (.17, .17, .16, .15), (.30, .37, .16), 1, 2300, 15, 3.6, 85, .16, 1.3),
+        "Dust": ("dust", every, (.5, 1.1, 1.7, 2.3), ((.55, .50, .43), (.50, .46, .40)), .34, 1500, 22, 1.7, (0, 80), -.02, 1.4),
+        "WoodDust": ("dust", every, (.3, .8, 1.2, 1.6), ((.66, .55, .40), (.58, .48, .36)), .30, 1100, 26, 1.9, (0, 80), .01, 1.6),
+        "BrickDust": ("dust", every, (.8, 1.9, 2.9, 3.8), ((.58, .47, .40), (.60, .53, .47)), .42, 2300, 28, 2.6, (0, 84), -.01, 1.3),
+        "StoneDust": ("dust", every, (.8, 1.9, 2.9, 3.8), ((.63, .61, .57), (.56, .54, .50)), .42, 2300, 28, 2.6, (0, 84), -.01, 1.3),
+        "Cloud": ("dust", every, (1.8, 3.6, 5.2, 6.8), ((.60, .56, .50), (.52, .48, .42)), .46, 3200, 52, 3.6, (0, 84), -.015, 1.1),
+        # Stays low and drifts outwards after a collapse.
+        "Haze": ("dust", every, (2.4, 5.0, 7.0, 9.0), ((.62, .58, .52), (.56, .53, .48)), .24, 8000, 95, 3.2, (74, 90), 0, .9),
+        "Splinter": ("chip", slivers, (.17, .17, .16, .14), ((.62, .46, .28), (.44, .30, .18)), 1, 1000, 9, 5.5, (0, 75), 1, .3),
+        "Grit": ("chip", grit, (.10, .10, .09, .08), ((.60, .57, .52), (.44, .42, .38)), 1, 900, 8, 4.8, (0, 75), 1, .3),
+        "BrickGrit": ("chip", grit, (.10, .10, .09, .08), ((.52, .27, .20), (.62, .56, .48)), 1, 900, 8, 4.8, (0, 75), 1, .3),
+        "Glint": ("chip", grit, (.07, .07, .06, .05), ((.82, .94, .95), (.60, .78, .78)), .85, 850, 6, 5.0, (0, 80), 1, .2),
+        "Leaf": ("leaf", (0, 1, 2), (.15, .15, .14, .13), ((.34, .42, .18), (.44, .42, .20)), 1, 2600, 13, 3.6, (0, 85), .16, 1.3),
+        "Needle": ("leaf", (3,), (.20, .20, .19, .18), ((.24, .33, .18), (.33, .35, .20)), 1, 2200, 12, 3.4, (0, 85), .22, 1.4),
+        "Spark": ("spark", None, (.13, .12, .09, .04), ((1, .80, .45), (1, .62, .25)), 1, 520, 4, 8.5, (15, 88), .9, .4),
     }
-    for kind, (sprite, sizes, colour, opacity, life, period, speed, spread, gravity, drag) in kinds.items():
+    for kind, (sprite, cells, sizes, colours, opacity, life, period, speed, spread, gravity, drag) in kinds.items():
         image = f"art/destructibleWorld/{sprite}.color.dds"
         solid = opacity > .5
-        blocks[f"dw{kind}Particle"] = {
-            "class": "ParticleData", "textureName": image, "animTexName": image,
-            "lifetimeMS": life, "lifetimeVarianceMS": int(life*.25),
-            "times": [0, .7, .9, 1] if solid else [0, .12, .5, 1], "sizes": list(sizes),
-            "colors": [[*colour, opacity], [*colour, opacity], [*colour, opacity*.7], [*colour, 0]] if solid
-            else [[*colour, 0], [*colour, opacity], [*colour, round(opacity*.6, 3)], [*colour, 0]],
-            "gravityCoefficient": gravity, "inheritedVelFactor": 0, "dragCoefficient": drag,
-            "spinRandomMin": -240 if solid else -30, "spinRandomMax": 240 if solid else 30, "useInvAlpha": True}
-        blocks[f"dw{kind}Emitter"] = {
-            "class": "ParticleEmitterData", "particles": f"dw{kind}Particle", "ejectionPeriodMS": period,
+        names = []
+        for i in range(max(len(cells or (0,)), 2)):
+            colour, cell = colours[i % 2], cells and cells[i % len(cells)]
+            particle = {
+                "class": "ParticleData", "textureName": image, "animTexName": image,
+                "lifetimeMS": life, "lifetimeVarianceMS": int(life*.3),
+                "times": [0, .7, .9, 1] if solid else [0, .12, .5, 1], "sizes": [round(s*(1+.12*(-1)**i), 3) for s in sizes],
+                "colors": [[*colour, opacity], [*colour, opacity], [*colour, opacity*.7], [*colour, 0]] if solid
+                else [[*colour, 0], [*colour, opacity], [*colour, round(opacity*.6, 3)], [*colour, 0]],
+                "gravityCoefficient": gravity, "inheritedVelFactor": 0, "dragCoefficient": drag,
+                "spinInitialMin": 0, "spinInitialMax": 360,
+                "spinRandomMin": -240 if solid else -22, "spinRandomMax": 240 if solid else 22, "useInvAlpha": kind != "Spark"}
+            if cells:
+                u, v = cell % 2/2, cell//2/2
+                particle["textureCoords"] = [[u, v], [u, v+.5], [u+.5, v+.5], [u+.5, v]]
+            names.append(f"dw{kind}Particle{'ABCD'[i]}")
+            blocks[names[-1]] = particle
+        emitter = {
+            "class": "ParticleEmitterData", "particles": " ".join(names), "ejectionPeriodMS": period,
             "periodVarianceMS": period//4, "ejectionVelocity": speed, "velocityVariance": round(speed*.45, 2),
-            "thetaMin": 0, "thetaMax": spread, "blendStyle": "NORMAL", "softParticles": 0 if solid else 1}
+            "thetaMin": spread[0], "thetaMax": spread[1], "blendStyle": "NORMAL", "softParticles": 0 if solid else 1}
+        if kind == "Spark":
+            emitter |= {"blendStyle": "ADDITIVE", "orientParticles": True, "orientOnVelocity": True, "useLighting": False}
+        elif kind == "Haze":
+            emitter |= {"ejectionOffset": .6, "softnessDistance": 1.5}
+        blocks[f"dw{kind}Emitter"] = emitter
     for name, block in blocks.items():
         block["name"] = name
-    (ART / "effects.datablocks.json").write_text(json.dumps(blocks, indent=2)+"\n", encoding="utf-8", newline="\n")
-
-
-# ---------------------------------------------------------------- rubble
-# Both heaps cover x, y in [-1, 1] and rise to z = 1. The mod scales them to the footprint.
-
-def box(rng, centre, size, yaw, pitch, roll):
-    cy, sy, cp, sp, cr, sr = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch), np.cos(roll), np.sin(roll)
-    turn = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]]) @ np.array([[cp, 0, sp], [0, 1, 0], [-sp, 0, cp]]) \
-        @ np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
-    quads = []
-    for axis in range(3):
-        for sign in (-1, 1):
-            u, v = np.zeros(3), np.zeros(3)
-            u[(axis+1) % 3], v[(axis+2) % 3] = 1, 1
-            n = np.zeros(3)
-            n[axis] = sign
-            corners = [n+a*u+b*v for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))][::sign]
-            wear = 1+rng.uniform(-.06, .06)
-            quads.append([turn @ (c*size/2*wear)+centre for c in corners])
-    return quads
-
-
-def mound(rng, cells=9, height=.42):
-    level = rng.uniform(.65, 1, (cells+1, cells+1))
-    def point(i, j):
-        x, y = 2*i/cells-1, 2*j/cells-1
-        # Round the corners and ravel the edge, which dips below ground level.
-        spread = (1-.24*x*x*y*y)*(.78+.24*level[i, j])
-        return np.array([x*spread, y*spread, height*level[i, j]*max(0, 1-max(abs(x), abs(y))**2.4)-.06])
-    return [[point(i, j), point(i+1, j), point(i+1, j+1), point(i, j+1)] for i in range(cells) for j in range(cells)]
-
-
-def write_heap(stem, groups):
-    lines = {"pos": [], "norm": []}
-    triangles = {}
-    for material, quads in groups.items():
-        out = triangles.setdefault(material, [])
-        for quad in quads:
-            for a, b, c in ((0, 1, 2), (0, 2, 3)):
-                p = [quad[a], quad[b], quad[c]]
-                n = np.cross(p[1]-p[0], p[2]-p[0])
-                n = n/max(np.linalg.norm(n), 1e-9)
-                out.extend(range(len(lines["pos"]), len(lines["pos"])+3))
-                lines["pos"].extend(p)
-                lines["norm"].extend([n]*3)
-
-    def source(name):
-        values = lines[name]
-        text = " ".join(f"{v:.3f}".rstrip("0").rstrip(".") if abs(v) >= .0005 else "0" for p in values for v in p)
-        return (f'<source id="{name}"><float_array id="{name}A" count="{len(values)*3}">{text}</float_array><technique_common>'
-                f'<accessor source="#{name}A" count="{len(values)}" stride="3"><param name="X" type="float"/>'
-                f'<param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>')
-    faces = "".join(f'<triangles count="{len(i)//3}" material="{m}"><input semantic="VERTEX" source="#v" offset="0"/>'
-                    f'<input semantic="NORMAL" source="#norm" offset="0"/><p>{" ".join(map(str, i))}</p></triangles>\n'
-                    for m, i in triangles.items())
-    materials = "".join(f'<material id="{m}" name="{m}"><instance_effect url="#surface"/></material>' for m in triangles)
-    binds = "".join(f'<instance_material symbol="{m}" target="#{m}"/>' for m in triangles)
-    (ART / f"{stem}.dae").write_text(f'''<?xml version="1.0" encoding="utf-8"?>
-<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
-<asset><unit meter="1" name="meter"/><up_axis>Z_UP</up_axis></asset>
-<library_effects><effect id="surface"><profile_COMMON><technique sid="common"><lambert><diffuse><color>0.45 0.42 0.38 1</color></diffuse></lambert></technique></profile_COMMON></effect></library_effects>
-<library_materials>{materials}</library_materials>
-<library_geometries><geometry id="heap" name="{stem}"><mesh>
-{source("pos")}
-{source("norm")}
-<vertices id="v"><input semantic="POSITION" source="#pos"/></vertices>
-{faces}</mesh></geometry></library_geometries>
-<library_visual_scenes><visual_scene id="Scene"><node id="{stem}" name="{stem}"><instance_geometry url="#heap"><bind_material><technique_common>{binds}</technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
-<scene><instance_visual_scene url="#Scene"/></scene>
-</COLLADA>
-''', encoding="utf-8", newline="\n")
-
-
-def heaps():
-    rng = np.random.default_rng(7204)
-
-    def scatter(count, size):
-        quads = []
-        for _ in range(count):
-            x, y = np.clip(rng.normal(0, .42, 2), -.86, .86)
-            z = .72*max(0, 1-max(abs(x), abs(y))**1.6)*rng.uniform(.35, 1)
-            quads += box(rng, np.array([x, y, z]), size(), rng.uniform(0, 2*np.pi), rng.normal(0, .14), rng.normal(0, .12))
-        return quads
-
-    def slab():
-        return np.array([rng.uniform(.10, .34), rng.uniform(.10, .26), rng.uniform(.10, .30)])
-
-    def plank():
-        return np.array([rng.uniform(.4, 1.0), rng.uniform(.035, .07), rng.uniform(.05, .10)])
-    write_heap("rubblePile", {"dwRubbleDust": mound(rng), "dwRubble": scatter(34, slab), "dwMasonryChip": scatter(18, slab)})
-    write_heap("lumberPile", {"dwRubbleDust": mound(rng, height=.26), "dwPlank": scatter(32, plank), "dwSplinter": scatter(20, plank)})
+    (ART / "effects.datablocks.json").write_text(json.dumps(blocks, indent=1)+"\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
     sounds()
     sprites()
     datablocks()
-    heaps()

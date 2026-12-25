@@ -6,23 +6,27 @@ response depends on the material, supports, vehicle mass and direction of impact
 
 | You hit… | What happens |
 |---|---|
-| Wooden fence panel | Tips at the posts and sheds splinters on a hard vehicle strike |
+| Wooden fence panel | Parts where it was hit. The halves swing aside and boards and splinters fly. |
+| Wooden crate or bench | A crate falls apart into its sides and lid, a bench breaks in two |
 | Small sign, cone or mailbox | Can tear loose and tumble |
 | Stock single-post stop, speed-limit, bend, chevron or bus-stop sign | A direct vehicle hit can bend the post at ground level. A sufficiently fast strike can tear it free. |
 | Lamp post, utility pole, small tree | Real crash (front-end damage, speed loss), then it snaps and topples |
 | Guardrail at a shallow angle | Holds; you slide along it like normal |
-| Guardrail face struck hard across its length | Segment swings around a surviving end and settles nearby |
+| Guardrail face struck hard across its length | Segment swings around a surviving end with sparks and bent metal |
 | Solid concrete wall | Can shed surface chips while the wall continues to stop the vehicle |
 | Chain-link fence | The struck section swings aside with little or no loss of speed |
-| Small shed or wall, hit by a heavy truck | Drops with dust and flying chunks and leaves a heap of rubble or boards |
+| Brick or concrete wall that gives way | Breaks into slabs. Bricks come loose where it was hit, concrete leaves chunks with bent rebar. |
+| Shed or house, hit by a heavy truck | The walls fall one after another, the roof breaks in two and lands on a heap of rubble, bricks or boards |
 | Lightweight shed, shack, kiosk or booth struck by a wind-thrown vehicle | A high-energy hit on its collision mesh can collapse it and let the vehicle pass through |
-| Separate glass window | Shatters into small fragments |
+| Separate glass window | Shatters into shards |
 
 An impact must transfer enough energy to leave permanent damage. Light scrapes
 on a steel or concrete object can leave its structural strength intact.
 
-Breaks have their own sounds, which fade with distance, and short puffs of dust,
-splinters, glass or leaves. Both can be turned down or off in the settings window.
+Breaks have their own sounds, which fade with distance, and particles that suit the
+material: sparks, splinters, leaves or needles, glass, and dust that hangs around a
+collapsed building for a few seconds. Sounds, effects and the amount of small pieces can
+be turned down or off in the settings window.
 
 ## Trees can snap or uproot
 
@@ -135,7 +139,7 @@ Vehicle impacts work in three dimensions, including while a car rolls or drops
 onto a roof. For a small shed, shack, booth or kiosk, the mod checks the actual
 collision surface and the speed into that surface. Breaking through consumes
 some of the car's momentum. A supported stock building with a single mesh
-collapses as a unit and leaves a heap without collision. Large buildings, masonry and separate wall meshes use
+comes down wall by wall and leaves a heap without collision. Large buildings, masonry and separate wall meshes use
 their normal impact resistance.
 
 Direct tornado wind loads a tree at crown height. The model uses expected
@@ -196,18 +200,39 @@ and soil. [Federal Highway Administration guardrail guide](https://highways.dot.
 
 Change keys in **Options → Controls → Bindings → Gameplay**:
 
-* **Destructible World: settings window** (Alt+Shift+U). Toggles, toughness, debris
-  lifetime, break sounds and effects, repair button.
-* **Destructible World: enable / disable** (no default key)
+* **Destructible World: settings window** (Alt+Shift+U)
 * **Destructible World: repair world** (Alt+Shift+J). Restores everything broken. An
   object with a vehicle standing in it reappears at once and turns solid when the
   vehicle has left.
+* **Destructible World: repair nearby** (no default key). Restores what is broken
+  around you.
+* **Destructible World: undo last crash** (no default key). Restores everything you
+  broke in your last crash. Press it again to go further back.
+* **Destructible World: enable / disable** (no default key)
+
+With a controller, the same actions are in the radial menu under **Vehicle**,
+**Breakable world**.
+
+The settings window has six pages:
+
+| Page | What it is for |
+|---|---|
+| General | A preset (**Realistic**, **Easy to break** or **Tough world**), overall toughness, sounds, effects and the amount of debris |
+| Strength | A tick box and a strength slider each for trees, fences and signs, poles, guardrails, walls, buildings and props. They multiply with Toughness and act at once, without repairing anything. |
+| Repair | How far *nearby* reaches, automatic repair after a while, and repair when you reset your vehicle. Both are off by default. Automatic repair waits until no vehicle or camera is close. |
+| Statistics | What was broken, by kind and by you, your hardest hit and an estimate of the damage |
+| Inspect | What the object in front of you is taken for and the speed at which your vehicle would break it. **Never break this kind** protects every object with the same shape file, on all levels. |
+| Advanced | Which objects are included at all, damage from weak hits, limits, messages and debug draw |
 
 Or from the Lua console (`~`, GE Lua):
 
 ```lua
 extensions.destructibleWorld.toggleWindow()
 extensions.destructibleWorld.resetWorld()
+extensions.destructibleWorld.repairNearby(50)  -- metres
+extensions.destructibleWorld.undoLastBreak()
+extensions.destructibleWorld.applyPreset('easy')  -- or 'realistic', 'tough'
+extensions.destructibleWorld.setSetting('treeStrength', 2)  -- also fence, pole, barrier, wall, building, prop
 extensions.destructibleWorld.setSetting('toughness', 2.0)   -- everything twice as strong
 extensions.destructibleWorld.setSetting('vehicleScaling', 0) -- pure physics, no heavy-vehicle bonus
 extensions.destructibleWorld.setSetting('soundVolume', 0.4)   -- quieter breaks, 0 = silent
@@ -216,7 +241,7 @@ extensions.destructibleWorld.setSetting('debugDraw', true)  -- show footprints +
 ```
 
 Settings are saved to `settings/destructibleWorld.json` in the user folder.
-Per-category tuning goes in `categoryOverrides`, for example:
+Finer tuning per category goes in `categoryOverrides`, for example:
 
 ```json
 "categoryOverrides": {
@@ -241,7 +266,8 @@ breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
    gets a break energy in joules. Trees scale with height, poles with height
    squared, guardrails with length, and walls and buildings with volume.
    Roads, bridges, terrain pieces, cliffs and large rock faces, ramps and
-   invisible collision meshes are never touched.
+   invisible collision meshes are never touched. Forest trees are read a few at a
+   time around each vehicle, before it gets to them.
 2. Every frame each moving vehicle is swept forward against nearby objects
    (oriented-box test). This predicts the impact time, the contact face and
    the closing speed across that face. Glancing blows carry little energy,
@@ -265,9 +291,10 @@ breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
    * **Partial damage** depends on the energy lost into the surface beyond the
      material's threshold for permanent damage. A reset or teleport clears the
      vehicle's pending impacts.
-4. The original object is replaced by a falling, sliding or collapsing copy,
-   or by shards for a window. Heavy settled debris can block vehicles again.
-   Repair restores the original object.
+4. The original object is replaced by a falling, sliding or collapsing copy of itself,
+   or by several copies cut to the size of its parts, and by loose boards, bricks,
+   shards or branches. Heavy settled debris can block vehicles again. Repair restores
+   the original object.
 
 ## Known limitations
 
@@ -278,21 +305,24 @@ breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
   happens anyway where possible. When a rebuild takes at least 80 ms, sustained storms can
   process up to 14 breaks in a batch with proportionally more time between full
   batches. Vehicle collisions keep their normal timing.
-* Stock static meshes keep their authored shape. A long rail or chain-link
-  panel pivots about a surviving end. Windows scatter shards, wood splinters
-  and concrete can chip. These fragments use the existing
-  debris cap and sink away after five seconds. Chunks of a collapsed building stay
-  for 20 seconds.
+* Stock meshes cannot really be cut. The parts of a wall, fence, crate or house are
+  smaller or flattened copies of the whole object, so its texture is squeezed on them.
+  A long rail or chain-link panel stays whole and pivots about a surviving end.
+* Loose pieces count towards the debris cap and sink away after 5 to 40 seconds. There
+  are fewer of them more than 80 m away and none beyond 160 m.
 * Classification is name-based. It reads whole words, first in the file name, then in
   the object's name and folders, and ignores the name of the level. Oddly named modded-map assets fall back to
-  size-based rules. Use debug draw to see what each object was classified as.
+  size-based rules. Open the Inspect page to see what an object was taken for, and
+  press **Never break this kind** if it should stay whole.
+* The breaking speed on the Inspect page is an estimate for a direct hit, and the
+  damage costs are rough guesses.
 * Impact power is estimated from mass and density, because Lua can't read
   how stiff a vehicle's frame is. A light but extremely stiff modded vehicle
   only gets the bonus its weight earns. A trailer hitched before the mod loads counts
   only after it is hitched again.
 * A vehicle standing still against a fence cannot push it over. It needs to be moving.
 * When a fallen trunk, yielded rail or wire panel, shifted concrete barrier,
-  or toppled masonry wall has settled near a vehicle, its original collision
+  or slab of a masonry wall has settled near a vehicle, its original collision
   geometry can become solid again. The mod waits until all vehicles are clear
   and batches the rebuilds. Flying pieces and small fragments remain cosmetic.
 * Tree restoration via *Repair world* depends on engine forest APIs. If trees
@@ -307,12 +337,17 @@ Run the tests with LuaJIT from this folder. They use a stand-in for the game
 damage, sound or graphics, so changes still need a drive in BeamNG.
 
 ```bash
-for t in airborne driving impacts aftermath tornado; do luajit tests/$t.lua || break; done
+for t in airborne driving impacts aftermath tornado features soak; do luajit tests/$t.lua || break; done
 ```
 
+`soak.lua` drives, breaks and repairs at random and takes about half a minute.
+`luajit tests/perf.lua` and `luajit tests/perf_debris.lua` measure time, garbage and rays
+per frame, without the game's own cost.
+
 `python3 tools/package_mod.py` rebuilds `DestructibleWorld.zip`, and
-`tools/generate_effects.py` and `tools/generate_tree_art.py` rebuild the original art and sounds.
+`tools/generate_effects.py`, `tools/generate_debris.py` and `tools/generate_tree_art.py`
+rebuild the original art and sounds.
 
 The in-game results above were recorded with earlier versions. The contact checks,
-sounds, particles, rubble and debris settling added afterwards have only been
-tested offline.
+sounds, particles, debris, settings pages and repair options added afterwards have only
+been tested offline.

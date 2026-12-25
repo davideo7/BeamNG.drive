@@ -22,5 +22,21 @@
     "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.resetWorld() end",
     "title": "Destructible World: repair world",
     "desc": "Restore every broken or damaged object"
+  },
+  "destructibleWorld_repairNearby": {
+    "cat": "gameplay",
+    "order": 903,
+    "ctx": "tlua",
+    "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.repairNearby() end",
+    "title": "Destructible World: repair nearby",
+    "desc": "Restore what is broken or damaged around you"
+  },
+  "destructibleWorld_undo": {
+    "cat": "gameplay",
+    "order": 904,
+    "ctx": "tlua",
+    "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.undoLastBreak() end",
+    "title": "Destructible World: undo last crash",
+    "desc": "Restore everything you broke in your last crash. Press again to go further back"
   }
 }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><unit meter="1" name="meter"/><up_axis>Z_UP</up_axis></asset>
+<library_effects><effect id="surface"><profile_COMMON><technique sid="common"><lambert><diffuse><color>0.45 0.42 0.38 1</color></diffuse></lambert></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="dwGlass" name="dwGlass"><instance_effect url="#surface"/></material><material id="dwGlassEdge" name="dwGlassEdge"><instance_effect url="#surface"/></material></library_materials>
+<library_geometries><geometry id="piece" name="glassD"><mesh>
+<source id="pos"><float_array id="posA" count="45">0.091 0.042 0.003 -0.151 -0.017 0.003 0.041 -0.068 0.003 0.091 0.042 -0.003 -0.151 -0.017 -0.003 -0.151 -0.017 0.003 0.091 0.042 0.003 -0.151 -0.017 -0.003 0.041 -0.068 -0.003 0.041 -0.068 0.003 -0.151 -0.017 0.003 0.041 -0.068 -0.003 0.091 0.042 -0.003 0.091 0.042 0.003 0.041 -0.068 0.003</float_array><technique_common><accessor source="#posA" count="15" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<source id="norm"><float_array id="normA" count="45">0 0 1 0 0 1 0 0 1 -0.24 0.97 0 -0.24 0.97 0 -0.24 0.97 0 -0.24 0.97 0 -0.26 -0.97 0 -0.26 -0.97 0 -0.26 -0.97 0 -0.26 -0.97 0 0.91 -0.41 0 0.91 -0.41 0 0.91 -0.41 0 0.91 -0.41 0</float_array><technique_common><accessor source="#normA" count="15" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<source id="uv"><float_array id="uvA" count="30">0.591 0.542 0.349 0.483 0.541 0.432 0 0 1 0 1 1 0 1 0 0 1 0 1 1 0 1 0 0 1 0 1 1 0 1</float_array><technique_common><accessor source="#uvA" count="15" stride="2"><param name="S" type="float"/><param name="T" type="float"/></accessor></technique_common></source>
+<vertices id="v"><input semantic="POSITION" source="#pos"/></vertices>
+<triangles count="1" material="dwGlass"><input semantic="VERTEX" source="#v" offset="0"/><input semantic="NORMAL" source="#norm" offset="0"/><input semantic="TEXCOORD" source="#uv" offset="0"/><p>0 1 2</p></triangles>
+<triangles count="6" material="dwGlassEdge"><input semantic="VERTEX" source="#v" offset="0"/><input semantic="NORMAL" source="#norm" offset="0"/><input semantic="TEXCOORD" source="#uv" offset="0"/><p>3 4 5 3 5 6 7 8 9 7 9 10 11 12 13 11 13 14</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="Scene"><node id="glassD" name="glassD"><instance_geometry url="#piece"><bind_material><technique_common><instance_material symbol="dwGlass" target="#dwGlass"/><instance_material symbol="dwGlassEdge" target="#dwGlassEdge"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#Scene"/></scene>
+</COLLADA>

@@ -4,7 +4,7 @@
 local M = {}
 
 local ART = '/art/destructibleWorld/'
-local MAX_SOURCES, MAX_PUFFS = 6, 14
+local MAX_SOURCES, MAX_PUFFS, MAX_WAITING = 6, 16, 24
 local PUFF_RANGE = 180
 local min, max, sqrt = math.min, math.max, math.sqrt
 
@@ -23,7 +23,7 @@ local sounds = {
 
 local clock, simClock = 0, 0      -- real time for sound, simulation time for particles
 local sources, lastPlayed, unplayable = {}, {}, {}
-local puffs = {}
+local puffs, waiting = {}, {}       -- emitting now, and due later in the same break
 local particlesReady              -- nil: not tried on this level, false: unavailable
 local serial = 0
 
@@ -154,7 +154,8 @@ end
 
 -- Emit for `duration` seconds. Particles in flight outlive the emitter node.
 local function puff(kind, x, y, z, duration, settings)
-  if settings.particleEffects == false or particlesReady == false or #puffs >= MAX_PUFFS then return end
+  duration = duration*(settings.debrisDetail or 1)
+  if settings.particleEffects == false or particlesReady == false or duration <= 0 or #puffs >= MAX_PUFFS then return end
   if particlesReady == nil then
     local ok, ready = pcall(registerParticles)
     particlesReady = ok and ready == true
@@ -172,6 +173,12 @@ local function puff(kind, x, y, z, duration, settings)
   puffs[#puffs+1] = { object = object, id = object:getId(), ends = simClock+duration }
   object:setEmitterDataBlock(definition)
   pcall(function() scenetree.MissionCleanup:addObject(object) end)
+end
+
+-- The same, `delay` seconds from now and only while rec stays broken.
+local function puffLater(delay, rec, kind, x, y, z, duration, settings)
+  if #waiting >= MAX_WAITING then return end
+  waiting[#waiting+1] = { at = simClock+delay, rec = rec, brokenAt = rec.brokenAt, kind = kind, x = x, y = y, z = z, duration = duration, settings = settings }
 end
 
 -------------------------------------------------------------------- events
@@ -212,32 +219,62 @@ local function extents(rec)
   return hi.x-lo.x, hi.y-lo.y, hi.z-lo.z
 end
 
-local function particlesFor(material, rec, p, settings)
+local conifers = { 'fir', 'pine', 'spruce', 'cedar', 'cypress', 'redwood', 'hemlock', 'juniper', 'larch' }
+
+-- Dust and grit take the colour of what was broken.
+local function masonryKinds(rec)
+  local name = (rec.shape or ''):lower():match('([^/\\]+)$') or ''
+  if has(name, { 'brick', 'masonry', 'chimney' }) then return 'BrickDust', 'BrickGrit' end
+  return 'StoneDust', 'Grit'
+end
+
+local function particlesFor(material, rec, p, speed, settings)
   if M.distance(p) > PUFF_RANGE then return end
   local lo, hi = rec.wmin, rec.wmax
   local dx, dy, dz = extents(rec)
-  if material == 'collapse' then
-    -- Dust rolls out along the walls while the building comes down.
-    local nodes = dx*dy > 60 and 5 or 3
+  local cx, cy = (lo.x+hi.x)*.5, (lo.y+hi.y)*.5
+  if material == 'collapse' or rec.cat.structure and rec.cat.behavior == 'crumble' and rec.cat.id ~= 'wall' then
+    -- Dust bursts from the walls as they give way, billows when the roof comes down and
+    -- then lies around the heap for a while.
+    local dust, grit = masonryKinds(rec)
+    local nodes = dx*dy > 60 and 4 or 2
+    local seconds = max(.7, min(2.6, sqrt(dz*.45)))
+    puff(grit, p.x, p.y, p.z, .22, settings)
+    puff(dust, p.x, p.y, p.z, .5, settings)
     for i = 1, nodes do
       local a = i*2.39996
-      puff('Cloud', (lo.x+hi.x)*.5+math.cos(a)*dx*.34, (lo.y+hi.y)*.5+math.sin(a)*dy*.34, lo.z+min(1.5, dz*.3), .9+.25*i, settings)
+      local x, y = math.cos(a), math.sin(a)
+      puff('Cloud', cx+x*dx*.36, cy+y*dy*.36, lo.z+min(2.5, dz*.45), .45+.12*i, settings)
+      puffLater(seconds*(.55+.1*i), rec, 'Cloud', cx-x*dx*.40, cy-y*dy*.40, lo.z+min(.8, dz*.2), .7, settings)
+      puffLater(seconds*.8+.1*i, rec, 'Haze', cx+y*dx*.42, cy-x*dy*.42, lo.z+.7, nodes > 2 and 1.3 or .8, settings)
     end
-    puff('Splinter', p.x, p.y, p.z, .2, settings)
   elseif material == 'timber' then
     puff('Splinter', p.x, p.y, p.z, .22, settings)
-    puff('Dust', p.x, p.y, p.z, .12, settings)
-    puff('Leaf', (lo.x+hi.x)*.5, (lo.y+hi.y)*.5, lo.z+dz*.62, .6, settings)
+    puff('WoodDust', p.x, p.y, p.z, .16, settings)
+    local name = (rec.shape or ''):lower()
+    if not has(name, { 'palm', 'dead', 'stump' }) then
+      puff(has(name, conifers) and 'Needle' or 'Leaf', cx, cy, lo.z+dz*.62, .55, settings)
+    end
   elseif material == 'wood' then
-    puff('Splinter', p.x, p.y, p.z, .12, settings)
-    puff('Dust', p.x, p.y, lo.z+.15, .09, settings)
+    puff('Splinter', p.x, p.y, p.z, .13, settings)
+    puff('WoodDust', p.x, p.y, max(lo.z+.2, p.z-.2), .12, settings)
+    puff('Dust', p.x, p.y, lo.z+.15, .07, settings)
   elseif material == 'glass' then
-    puff('Glint', p.x, p.y, p.z, .14, settings)
+    puff('Glint', p.x, p.y, p.z, .16, settings)
   elseif material == 'masonry' then
-    puff('Grit', p.x, p.y, p.z, .16, settings)
-    puff(max(dx, dy) > 3 and 'Cloud' or 'Dust', p.x, p.y, lo.z+min(1, dz*.4), .28, settings)
+    local dust, grit = masonryKinds(rec)
+    puff(grit, p.x, p.y, p.z, .2, settings)
+    puff(dust, p.x, p.y, max(lo.z+.3, p.z), .24, settings)
+    if rec.cat.id == 'wall' and max(dx, dy) > 1.5 then
+      -- The slabs reach the ground about a second later.
+      puffLater(.55, rec, dust, cx, cy, lo.z+.3, .4, settings)
+      puffLater(1.0, rec, 'Haze', cx, cy, lo.z+.4, .5, settings)
+    end
   elseif material == 'foliage' then
-    puff('Leaf', (lo.x+hi.x)*.5, (lo.y+hi.y)*.5, lo.z+dz*.5, .18, settings)
+    puff('Leaf', cx, cy, lo.z+dz*.5, .2, settings)
+  elseif material == 'metal' then
+    if (speed or 0) > 6 then puff('Spark', p.x, p.y, p.z, .05+min(.12, speed*.004), settings) end
+    puff('Dust', p.x, p.y, lo.z+.15, .08, settings)
   else
     puff('Dust', p.x, p.y, lo.z+.15, .1, settings)
   end
@@ -263,15 +300,20 @@ function M.broke(rec, point, speed, settings)
   local dx, dy, dz = extents(rec)
   local size = min(1, .45+.11*max(dx, dy, dz))
   guarded('Break sound', play, material, p, size*(.55+min(.45, (speed or 10)/45)), settings)
-  guarded('Break particles', particlesFor, material, rec, p, settings)
+  guarded('Break particles', particlesFor, material, rec, p, speed, settings)
 end
 
 -- A piece hit the ground. length: size of the piece (m), speed: at its far end (m/s).
 function M.landed(material, p, length, speed, settings)
   if length > 3.2 then
     guarded('Landing sound', play, material == 'metal' and 'metal' or 'thud', p, min(1, .22+length*.05)*min(1, .4+speed/14), settings)
-    if material ~= 'metal' and M.distance(p) < PUFF_RANGE then
-      guarded('Landing dust', puff, length > 7 and 'Cloud' or 'Dust', p.x, p.y, p.z+.2, .22, settings)
+    if M.distance(p) < PUFF_RANGE then
+      if material == 'metal' then
+        guarded('Landing sparks', puff, 'Spark', p.x, p.y, p.z+.1, .06, settings)
+        guarded('Landing dust', puff, 'Dust', p.x, p.y, p.z+.1, .12, settings)
+      else
+        guarded('Landing dust', puff, length > 7 and 'Cloud' or 'Dust', p.x, p.y, p.z+.2, .22, settings)
+      end
     end
   elseif speed > 3 and sounds[material] then
     guarded('Landing sound', play, material == 'collapse' and 'masonry' or material, p, .10+min(.25, speed*.02), settings)
@@ -287,6 +329,13 @@ function M.update(dtReal, dtSim)
       table.remove(sources, i)
     end
   end
+  for i = #waiting, 1, -1 do
+    local w = waiting[i]
+    if simClock >= w.at then
+      table.remove(waiting, i)
+      if w.rec.broken and w.rec.brokenAt == w.brokenAt then guarded('Break particles', puff, w.kind, w.x, w.y, w.z, w.duration, w.settings) end
+    end
+  end
   for i = #puffs, 1, -1 do
     if simClock >= puffs[i].ends then
       removePuff(puffs[i])
@@ -299,7 +348,7 @@ end
 function M.clear(reload)
   for _, source in ipairs(sources) do deleteSource(source) end
   for _, p in ipairs(puffs) do removePuff(p) end
-  sources, puffs, lastPlayed = {}, {}, {}
+  sources, puffs, waiting, lastPlayed = {}, {}, {}, {}
   if reload then particlesReady, unplayable = nil, {} end
 end
 

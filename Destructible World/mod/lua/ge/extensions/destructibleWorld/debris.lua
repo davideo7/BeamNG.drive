@@ -34,7 +34,11 @@ function M.pose(d)
   tip(d.Z0, d.axis, c, s, cy, sy, Z)
   if d.slope and d.slope ~= 0 then
     c, s = cos(d.slope), sin(d.slope)
-    for _, v in ipairs({ pos, X, Y, Z }) do tip(v, d.slopeAxis, c, s, 1, 0, v) end
+    local lean = d.slopeAxis
+    tip(pos, lean, c, s, 1, 0, pos)
+    tip(X, lean, c, s, 1, 0, X)
+    tip(Y, lean, c, s, 1, 0, Y)
+    tip(Z, lean, c, s, 1, 0, Z)
   end
   pos.x = pos.x+d.pivot.x+d.disp.x
   pos.y = pos.y+d.pivot.y+d.disp.y
@@ -89,6 +93,16 @@ end
 -- reach below ground, so their box is no guide to where the ground is.
 local function place(d, world)
   d.unplaced = nil
+  if d.light then
+    -- Small pieces of one object share a single look at the ground.
+    local site = d.site
+    if not site.ground then
+      local g = world.surface({ x = d.pivot.x, y = d.pivot.y, z = site.z+clamp(.4*site.h, .3, 4)-2 }, nil)
+      site.ground = g and g > site.z and g or site.z
+    end
+    d.groundZ = site.ground
+    return
+  end
   local foot = d.root or d.pivot
   local lift = clamp(.4*d.h, .3, 4)
   local g = world.surface({ x = foot.x, y = foot.y, z = d.zmin0+lift-2 }, nil)
@@ -171,6 +185,8 @@ function move.topple(d, dt, world)
   end
   local fallen = smooth(d.theta/d.thetaMax)
   d.slope = (d.slopeMax or 0)*fallen
+  if d.yawSpin then d.yaw = d.yawSpin*fallen end
+  if d.sag then d.disp.z = d.lieAt*fallen-d.sag*4*fallen*(1-fallen) end
   if d.sink then d.disp.z = -d.sink*clamp(d.theta/d.thetaMax, 0, 1) end
 end
 move.flatten = move.topple
@@ -217,9 +233,9 @@ function move.fling(d, dt, world)
   local low = support(d)
   if world.clear and (d.age >= d.nextGroundProbe or (centre-low <= d.groundZ and v.z < -1)) then
     local speed = sqrt(v.x*v.x+v.y*v.y+v.z*v.z)
-    local wait = min(.12, 1/max(1, speed))
+    local wait = d.light and .25 or min(.12, 1/max(1, speed))
     d.nextGroundProbe = d.age+wait
-    if obstructed(d, speed*wait+min(low, .5), world) then d.omega = -d.omega*.5 end
+    if not d.light and obstructed(d, speed*wait+min(low, .5), world) then d.omega = -d.omega*.5 end
     local g = world.surface({ x = d.pivot.x+p.x, y = d.pivot.y+p.y, z = centre }, d.groundZ)
     if g > centre+max(1, low) then
       -- A face too steep to land on: drop in front of it.
@@ -245,7 +261,8 @@ function move.fling(d, dt, world)
   end
   if not d.rest then
     d.rest = restingAngle(d)
-    leanAround(d, { x = d.pivot.x+p.x, y = d.pivot.y+p.y, z = d.groundZ }, d.span or max(d.halfH, d.reach, .2), world)
+    -- The lean of a brick cannot be seen, and it takes four more looks at the ground.
+    if not d.light or d.reach > .3 then leanAround(d, { x = d.pivot.x+p.x, y = d.pivot.y+p.y, z = d.groundZ }, d.span or max(d.halfH, d.reach, .2), world) end
   end
   local speed = sqrt(v.x*v.x+v.y*v.y)
   local keep = speed > 0 and max(0, speed-6*dt)/speed or 0
@@ -301,6 +318,11 @@ end
 function M.advance(d, dt, world)
   if d.settled then d.age = d.age+dt return false end
   if d.unplaced and world.clear then place(d, world) end
+  if d.delay then
+    d.age = d.age+dt
+    if d.age < d.delay then return false end
+    d.delay, d.age = nil, 0
+  end
   local steps = clamp(ceil(dt/STEP-.001), 1, 90)
   local h = dt/steps
   local step = move[d.kind] or dead

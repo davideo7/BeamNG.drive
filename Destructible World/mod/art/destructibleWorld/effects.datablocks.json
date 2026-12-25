@@ -1,397 +1,2953 @@
 {
-  "dwEmitterNode": {
-    "class": "ParticleEmitterNodeData",
-    "timeMultiple": 1,
-    "name": "dwEmitterNode"
-  },
-  "dwDustParticle": {
-    "class": "ParticleData",
-    "textureName": "art/destructibleWorld/dust.color.dds",
-    "animTexName": "art/destructibleWorld/dust.color.dds",
-    "lifetimeMS": 1500,
-    "lifetimeVarianceMS": 375,
-    "times": [
-      0,
-      0.12,
-      0.5,
-      1
-    ],
-    "sizes": [
-      0.5,
-      1.1,
-      1.7,
-      2.3
-    ],
-    "colors": [
-      [
-        0.55,
-        0.5,
-        0.43,
-        0
-      ],
-      [
-        0.55,
-        0.5,
-        0.43,
-        0.34
-      ],
-      [
-        0.55,
-        0.5,
-        0.43,
-        0.204
-      ],
-      [
-        0.55,
-        0.5,
-        0.43,
-        0
-      ]
-    ],
-    "gravityCoefficient": -0.02,
-    "inheritedVelFactor": 0,
-    "dragCoefficient": 1.4,
-    "spinRandomMin": -30,
-    "spinRandomMax": 30,
-    "useInvAlpha": true,
-    "name": "dwDustParticle"
-  },
-  "dwDustEmitter": {
-    "class": "ParticleEmitterData",
-    "particles": "dwDustParticle",
-    "ejectionPeriodMS": 22,
-    "periodVarianceMS": 5,
-    "ejectionVelocity": 1.7,
-    "velocityVariance": 0.77,
-    "thetaMin": 0,
-    "thetaMax": 80,
-    "blendStyle": "NORMAL",
-    "softParticles": 1,
-    "name": "dwDustEmitter"
-  },
-  "dwCloudParticle": {
-    "class": "ParticleData",
-    "textureName": "art/destructibleWorld/dust.color.dds",
-    "animTexName": "art/destructibleWorld/dust.color.dds",
-    "lifetimeMS": 3200,
-    "lifetimeVarianceMS": 800,
-    "times": [
-      0,
-      0.12,
-      0.5,
-      1
-    ],
-    "sizes": [
-      1.8,
-      3.6,
-      5.2,
-      6.8
-    ],
-    "colors": [
-      [
-        0.56,
-        0.52,
-        0.46,
-        0
-      ],
-      [
-        0.56,
-        0.52,
-        0.46,
-        0.42
-      ],
-      [
-        0.56,
-        0.52,
-        0.46,
-        0.252
-      ],
-      [
-        0.56,
-        0.52,
-        0.46,
-        0
-      ]
-    ],
-    "gravityCoefficient": -0.015,
-    "inheritedVelFactor": 0,
-    "dragCoefficient": 1.1,
-    "spinRandomMin": -30,
-    "spinRandomMax": 30,
-    "useInvAlpha": true,
-    "name": "dwCloudParticle"
-  },
-  "dwCloudEmitter": {
-    "class": "ParticleEmitterData",
-    "particles": "dwCloudParticle",
-    "ejectionPeriodMS": 42,
-    "periodVarianceMS": 10,
-    "ejectionVelocity": 3.4,
-    "velocityVariance": 1.53,
-    "thetaMin": 0,
-    "thetaMax": 84,
-    "blendStyle": "NORMAL",
-    "softParticles": 1,
-    "name": "dwCloudEmitter"
-  },
-  "dwSplinterParticle": {
-    "class": "ParticleData",
-    "textureName": "art/destructibleWorld/chip.color.dds",
-    "animTexName": "art/destructibleWorld/chip.color.dds",
-    "lifetimeMS": 1000,
-    "lifetimeVarianceMS": 250,
-    "times": [
-      0,
-      0.7,
-      0.9,
-      1
-    ],
-    "sizes": [
-      0.17,
-      0.17,
-      0.16,
-      0.14
-    ],
-    "colors": [
-      [
-        0.52,
-        0.36,
-        0.2,
-        1
-      ],
-      [
-        0.52,
-        0.36,
-        0.2,
-        1
-      ],
-      [
-        0.52,
-        0.36,
-        0.2,
-        0.7
-      ],
-      [
-        0.52,
-        0.36,
-        0.2,
-        0
-      ]
-    ],
-    "gravityCoefficient": 1,
-    "inheritedVelFactor": 0,
-    "dragCoefficient": 0.3,
-    "spinRandomMin": -240,
-    "spinRandomMax": 240,
-    "useInvAlpha": true,
-    "name": "dwSplinterParticle"
-  },
-  "dwSplinterEmitter": {
-    "class": "ParticleEmitterData",
-    "particles": "dwSplinterParticle",
-    "ejectionPeriodMS": 9,
-    "periodVarianceMS": 2,
-    "ejectionVelocity": 5.5,
-    "velocityVariance": 2.48,
-    "thetaMin": 0,
-    "thetaMax": 75,
-    "blendStyle": "NORMAL",
-    "softParticles": 0,
-    "name": "dwSplinterEmitter"
-  },
-  "dwGritParticle": {
-    "class": "ParticleData",
-    "textureName": "art/destructibleWorld/chip.color.dds",
-    "animTexName": "art/destructibleWorld/chip.color.dds",
-    "lifetimeMS": 900,
-    "lifetimeVarianceMS": 225,
-    "times": [
-      0,
-      0.7,
-      0.9,
-      1
-    ],
-    "sizes": [
-      0.12,
-      0.12,
-      0.11,
-      0.1
-    ],
-    "colors": [
-      [
-        0.56,
-        0.53,
-        0.48,
-        1
-      ],
-      [
-        0.56,
-        0.53,
-        0.48,
-        1
-      ],
-      [
-        0.56,
-        0.53,
-        0.48,
-        0.7
-      ],
-      [
-        0.56,
-        0.53,
-        0.48,
-        0
-      ]
-    ],
-    "gravityCoefficient": 1,
-    "inheritedVelFactor": 0,
-    "dragCoefficient": 0.3,
-    "spinRandomMin": -240,
-    "spinRandomMax": 240,
-    "useInvAlpha": true,
-    "name": "dwGritParticle"
-  },
-  "dwGritEmitter": {
-    "class": "ParticleEmitterData",
-    "particles": "dwGritParticle",
-    "ejectionPeriodMS": 9,
-    "periodVarianceMS": 2,
-    "ejectionVelocity": 4.8,
-    "velocityVariance": 2.16,
-    "thetaMin": 0,
-    "thetaMax": 75,
-    "blendStyle": "NORMAL",
-    "softParticles": 0,
-    "name": "dwGritEmitter"
-  },
-  "dwGlintParticle": {
-    "class": "ParticleData",
-    "textureName": "art/destructibleWorld/chip.color.dds",
-    "animTexName": "art/destructibleWorld/chip.color.dds",
-    "lifetimeMS": 850,
-    "lifetimeVarianceMS": 212,
-    "times": [
-      0,
-      0.7,
-      0.9,
-      1
-    ],
-    "sizes": [
-      0.09,
-      0.09,
-      0.08,
-      0.07
-    ],
-    "colors": [
-      [
-        0.78,
-        0.9,
-        0.92,
-        0.85
-      ],
-      [
-        0.78,
-        0.9,
-        0.92,
-        0.85
-      ],
-      [
-        0.78,
-        0.9,
-        0.92,
-        0.595
-      ],
-      [
-        0.78,
-        0.9,
-        0.92,
-        0
-      ]
-    ],
-    "gravityCoefficient": 1,
-    "inheritedVelFactor": 0,
-    "dragCoefficient": 0.2,
-    "spinRandomMin": -240,
-    "spinRandomMax": 240,
-    "useInvAlpha": true,
-    "name": "dwGlintParticle"
-  },
-  "dwGlintEmitter": {
-    "class": "ParticleEmitterData",
-    "particles": "dwGlintParticle",
-    "ejectionPeriodMS": 7,
-    "periodVarianceMS": 1,
-    "ejectionVelocity": 5.0,
-    "velocityVariance": 2.25,
-    "thetaMin": 0,
-    "thetaMax": 80,
-    "blendStyle": "NORMAL",
-    "softParticles": 0,
-    "name": "dwGlintEmitter"
-  },
-  "dwLeafParticle": {
-    "class": "ParticleData",
-    "textureName": "art/destructibleWorld/leaf.color.dds",
-    "animTexName": "art/destructibleWorld/leaf.color.dds",
-    "lifetimeMS": 2300,
-    "lifetimeVarianceMS": 575,
-    "times": [
-      0,
-      0.7,
-      0.9,
-      1
-    ],
-    "sizes": [
-      0.17,
-      0.17,
-      0.16,
-      0.15
-    ],
-    "colors": [
-      [
-        0.3,
-        0.37,
-        0.16,
-        1
-      ],
-      [
-        0.3,
-        0.37,
-        0.16,
-        1
-      ],
-      [
-        0.3,
-        0.37,
-        0.16,
-        0.7
-      ],
-      [
-        0.3,
-        0.37,
-        0.16,
-        0
-      ]
-    ],
-    "gravityCoefficient": 0.16,
-    "inheritedVelFactor": 0,
-    "dragCoefficient": 1.3,
-    "spinRandomMin": -240,
-    "spinRandomMax": 240,
-    "useInvAlpha": true,
-    "name": "dwLeafParticle"
-  },
-  "dwLeafEmitter": {
-    "class": "ParticleEmitterData",
-    "particles": "dwLeafParticle",
-    "ejectionPeriodMS": 15,
-    "periodVarianceMS": 3,
-    "ejectionVelocity": 3.6,
-    "velocityVariance": 1.62,
-    "thetaMin": 0,
-    "thetaMax": 85,
-    "blendStyle": "NORMAL",
-    "softParticles": 0,
-    "name": "dwLeafEmitter"
-  }
+ "dwEmitterNode": {
+  "class": "ParticleEmitterNodeData",
+  "timeMultiple": 1,
+  "name": "dwEmitterNode"
+ },
+ "dwDustParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1500,
+  "lifetimeVarianceMS": 450,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.56,
+   1.232,
+   1.904,
+   2.576
+  ],
+  "colors": [
+   [
+    0.55,
+    0.5,
+    0.43,
+    0
+   ],
+   [
+    0.55,
+    0.5,
+    0.43,
+    0.34
+   ],
+   [
+    0.55,
+    0.5,
+    0.43,
+    0.204
+   ],
+   [
+    0.55,
+    0.5,
+    0.43,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.02,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwDustParticleA"
+ },
+ "dwDustParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1500,
+  "lifetimeVarianceMS": 450,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.44,
+   0.968,
+   1.496,
+   2.024
+  ],
+  "colors": [
+   [
+    0.5,
+    0.46,
+    0.4,
+    0
+   ],
+   [
+    0.5,
+    0.46,
+    0.4,
+    0.34
+   ],
+   [
+    0.5,
+    0.46,
+    0.4,
+    0.204
+   ],
+   [
+    0.5,
+    0.46,
+    0.4,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.02,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwDustParticleB"
+ },
+ "dwDustParticleC": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1500,
+  "lifetimeVarianceMS": 450,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.56,
+   1.232,
+   1.904,
+   2.576
+  ],
+  "colors": [
+   [
+    0.55,
+    0.5,
+    0.43,
+    0
+   ],
+   [
+    0.55,
+    0.5,
+    0.43,
+    0.34
+   ],
+   [
+    0.55,
+    0.5,
+    0.43,
+    0.204
+   ],
+   [
+    0.55,
+    0.5,
+    0.43,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.02,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwDustParticleC"
+ },
+ "dwDustParticleD": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1500,
+  "lifetimeVarianceMS": 450,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.44,
+   0.968,
+   1.496,
+   2.024
+  ],
+  "colors": [
+   [
+    0.5,
+    0.46,
+    0.4,
+    0
+   ],
+   [
+    0.5,
+    0.46,
+    0.4,
+    0.34
+   ],
+   [
+    0.5,
+    0.46,
+    0.4,
+    0.204
+   ],
+   [
+    0.5,
+    0.46,
+    0.4,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.02,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwDustParticleD"
+ },
+ "dwDustEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwDustParticleA dwDustParticleB dwDustParticleC dwDustParticleD",
+  "ejectionPeriodMS": 22,
+  "periodVarianceMS": 5,
+  "ejectionVelocity": 1.7,
+  "velocityVariance": 0.77,
+  "thetaMin": 0,
+  "thetaMax": 80,
+  "blendStyle": "NORMAL",
+  "softParticles": 1,
+  "name": "dwDustEmitter"
+ },
+ "dwWoodDustParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1100,
+  "lifetimeVarianceMS": 330,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.336,
+   0.896,
+   1.344,
+   1.792
+  ],
+  "colors": [
+   [
+    0.66,
+    0.55,
+    0.4,
+    0
+   ],
+   [
+    0.66,
+    0.55,
+    0.4,
+    0.3
+   ],
+   [
+    0.66,
+    0.55,
+    0.4,
+    0.18
+   ],
+   [
+    0.66,
+    0.55,
+    0.4,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.6,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwWoodDustParticleA"
+ },
+ "dwWoodDustParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1100,
+  "lifetimeVarianceMS": 330,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.264,
+   0.704,
+   1.056,
+   1.408
+  ],
+  "colors": [
+   [
+    0.58,
+    0.48,
+    0.36,
+    0
+   ],
+   [
+    0.58,
+    0.48,
+    0.36,
+    0.3
+   ],
+   [
+    0.58,
+    0.48,
+    0.36,
+    0.18
+   ],
+   [
+    0.58,
+    0.48,
+    0.36,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.6,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwWoodDustParticleB"
+ },
+ "dwWoodDustParticleC": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1100,
+  "lifetimeVarianceMS": 330,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.336,
+   0.896,
+   1.344,
+   1.792
+  ],
+  "colors": [
+   [
+    0.66,
+    0.55,
+    0.4,
+    0
+   ],
+   [
+    0.66,
+    0.55,
+    0.4,
+    0.3
+   ],
+   [
+    0.66,
+    0.55,
+    0.4,
+    0.18
+   ],
+   [
+    0.66,
+    0.55,
+    0.4,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.6,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwWoodDustParticleC"
+ },
+ "dwWoodDustParticleD": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 1100,
+  "lifetimeVarianceMS": 330,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.264,
+   0.704,
+   1.056,
+   1.408
+  ],
+  "colors": [
+   [
+    0.58,
+    0.48,
+    0.36,
+    0
+   ],
+   [
+    0.58,
+    0.48,
+    0.36,
+    0.3
+   ],
+   [
+    0.58,
+    0.48,
+    0.36,
+    0.18
+   ],
+   [
+    0.58,
+    0.48,
+    0.36,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.6,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwWoodDustParticleD"
+ },
+ "dwWoodDustEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwWoodDustParticleA dwWoodDustParticleB dwWoodDustParticleC dwWoodDustParticleD",
+  "ejectionPeriodMS": 26,
+  "periodVarianceMS": 6,
+  "ejectionVelocity": 1.9,
+  "velocityVariance": 0.85,
+  "thetaMin": 0,
+  "thetaMax": 80,
+  "blendStyle": "NORMAL",
+  "softParticles": 1,
+  "name": "dwWoodDustEmitter"
+ },
+ "dwBrickDustParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.896,
+   2.128,
+   3.248,
+   4.256
+  ],
+  "colors": [
+   [
+    0.58,
+    0.47,
+    0.4,
+    0
+   ],
+   [
+    0.58,
+    0.47,
+    0.4,
+    0.42
+   ],
+   [
+    0.58,
+    0.47,
+    0.4,
+    0.252
+   ],
+   [
+    0.58,
+    0.47,
+    0.4,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwBrickDustParticleA"
+ },
+ "dwBrickDustParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.704,
+   1.672,
+   2.552,
+   3.344
+  ],
+  "colors": [
+   [
+    0.6,
+    0.53,
+    0.47,
+    0
+   ],
+   [
+    0.6,
+    0.53,
+    0.47,
+    0.42
+   ],
+   [
+    0.6,
+    0.53,
+    0.47,
+    0.252
+   ],
+   [
+    0.6,
+    0.53,
+    0.47,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwBrickDustParticleB"
+ },
+ "dwBrickDustParticleC": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.896,
+   2.128,
+   3.248,
+   4.256
+  ],
+  "colors": [
+   [
+    0.58,
+    0.47,
+    0.4,
+    0
+   ],
+   [
+    0.58,
+    0.47,
+    0.4,
+    0.42
+   ],
+   [
+    0.58,
+    0.47,
+    0.4,
+    0.252
+   ],
+   [
+    0.58,
+    0.47,
+    0.4,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwBrickDustParticleC"
+ },
+ "dwBrickDustParticleD": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.704,
+   1.672,
+   2.552,
+   3.344
+  ],
+  "colors": [
+   [
+    0.6,
+    0.53,
+    0.47,
+    0
+   ],
+   [
+    0.6,
+    0.53,
+    0.47,
+    0.42
+   ],
+   [
+    0.6,
+    0.53,
+    0.47,
+    0.252
+   ],
+   [
+    0.6,
+    0.53,
+    0.47,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwBrickDustParticleD"
+ },
+ "dwBrickDustEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwBrickDustParticleA dwBrickDustParticleB dwBrickDustParticleC dwBrickDustParticleD",
+  "ejectionPeriodMS": 28,
+  "periodVarianceMS": 7,
+  "ejectionVelocity": 2.6,
+  "velocityVariance": 1.17,
+  "thetaMin": 0,
+  "thetaMax": 84,
+  "blendStyle": "NORMAL",
+  "softParticles": 1,
+  "name": "dwBrickDustEmitter"
+ },
+ "dwStoneDustParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.896,
+   2.128,
+   3.248,
+   4.256
+  ],
+  "colors": [
+   [
+    0.63,
+    0.61,
+    0.57,
+    0
+   ],
+   [
+    0.63,
+    0.61,
+    0.57,
+    0.42
+   ],
+   [
+    0.63,
+    0.61,
+    0.57,
+    0.252
+   ],
+   [
+    0.63,
+    0.61,
+    0.57,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwStoneDustParticleA"
+ },
+ "dwStoneDustParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.704,
+   1.672,
+   2.552,
+   3.344
+  ],
+  "colors": [
+   [
+    0.56,
+    0.54,
+    0.5,
+    0
+   ],
+   [
+    0.56,
+    0.54,
+    0.5,
+    0.42
+   ],
+   [
+    0.56,
+    0.54,
+    0.5,
+    0.252
+   ],
+   [
+    0.56,
+    0.54,
+    0.5,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwStoneDustParticleB"
+ },
+ "dwStoneDustParticleC": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.896,
+   2.128,
+   3.248,
+   4.256
+  ],
+  "colors": [
+   [
+    0.63,
+    0.61,
+    0.57,
+    0
+   ],
+   [
+    0.63,
+    0.61,
+    0.57,
+    0.42
+   ],
+   [
+    0.63,
+    0.61,
+    0.57,
+    0.252
+   ],
+   [
+    0.63,
+    0.61,
+    0.57,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwStoneDustParticleC"
+ },
+ "dwStoneDustParticleD": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 2300,
+  "lifetimeVarianceMS": 690,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   0.704,
+   1.672,
+   2.552,
+   3.344
+  ],
+  "colors": [
+   [
+    0.56,
+    0.54,
+    0.5,
+    0
+   ],
+   [
+    0.56,
+    0.54,
+    0.5,
+    0.42
+   ],
+   [
+    0.56,
+    0.54,
+    0.5,
+    0.252
+   ],
+   [
+    0.56,
+    0.54,
+    0.5,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.01,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwStoneDustParticleD"
+ },
+ "dwStoneDustEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwStoneDustParticleA dwStoneDustParticleB dwStoneDustParticleC dwStoneDustParticleD",
+  "ejectionPeriodMS": 28,
+  "periodVarianceMS": 7,
+  "ejectionVelocity": 2.6,
+  "velocityVariance": 1.17,
+  "thetaMin": 0,
+  "thetaMax": 84,
+  "blendStyle": "NORMAL",
+  "softParticles": 1,
+  "name": "dwStoneDustEmitter"
+ },
+ "dwCloudParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 3200,
+  "lifetimeVarianceMS": 960,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   2.016,
+   4.032,
+   5.824,
+   7.616
+  ],
+  "colors": [
+   [
+    0.6,
+    0.56,
+    0.5,
+    0
+   ],
+   [
+    0.6,
+    0.56,
+    0.5,
+    0.46
+   ],
+   [
+    0.6,
+    0.56,
+    0.5,
+    0.276
+   ],
+   [
+    0.6,
+    0.56,
+    0.5,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.015,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.1,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwCloudParticleA"
+ },
+ "dwCloudParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 3200,
+  "lifetimeVarianceMS": 960,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   1.584,
+   3.168,
+   4.576,
+   5.984
+  ],
+  "colors": [
+   [
+    0.52,
+    0.48,
+    0.42,
+    0
+   ],
+   [
+    0.52,
+    0.48,
+    0.42,
+    0.46
+   ],
+   [
+    0.52,
+    0.48,
+    0.42,
+    0.276
+   ],
+   [
+    0.52,
+    0.48,
+    0.42,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.015,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.1,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwCloudParticleB"
+ },
+ "dwCloudParticleC": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 3200,
+  "lifetimeVarianceMS": 960,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   2.016,
+   4.032,
+   5.824,
+   7.616
+  ],
+  "colors": [
+   [
+    0.6,
+    0.56,
+    0.5,
+    0
+   ],
+   [
+    0.6,
+    0.56,
+    0.5,
+    0.46
+   ],
+   [
+    0.6,
+    0.56,
+    0.5,
+    0.276
+   ],
+   [
+    0.6,
+    0.56,
+    0.5,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.015,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.1,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwCloudParticleC"
+ },
+ "dwCloudParticleD": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 3200,
+  "lifetimeVarianceMS": 960,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   1.584,
+   3.168,
+   4.576,
+   5.984
+  ],
+  "colors": [
+   [
+    0.52,
+    0.48,
+    0.42,
+    0
+   ],
+   [
+    0.52,
+    0.48,
+    0.42,
+    0.46
+   ],
+   [
+    0.52,
+    0.48,
+    0.42,
+    0.276
+   ],
+   [
+    0.52,
+    0.48,
+    0.42,
+    0
+   ]
+  ],
+  "gravityCoefficient": -0.015,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.1,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwCloudParticleD"
+ },
+ "dwCloudEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwCloudParticleA dwCloudParticleB dwCloudParticleC dwCloudParticleD",
+  "ejectionPeriodMS": 52,
+  "periodVarianceMS": 13,
+  "ejectionVelocity": 3.6,
+  "velocityVariance": 1.62,
+  "thetaMin": 0,
+  "thetaMax": 84,
+  "blendStyle": "NORMAL",
+  "softParticles": 1,
+  "name": "dwCloudEmitter"
+ },
+ "dwHazeParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 8000,
+  "lifetimeVarianceMS": 2400,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   2.688,
+   5.6,
+   7.84,
+   10.08
+  ],
+  "colors": [
+   [
+    0.62,
+    0.58,
+    0.52,
+    0
+   ],
+   [
+    0.62,
+    0.58,
+    0.52,
+    0.24
+   ],
+   [
+    0.62,
+    0.58,
+    0.52,
+    0.144
+   ],
+   [
+    0.62,
+    0.58,
+    0.52,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.9,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwHazeParticleA"
+ },
+ "dwHazeParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 8000,
+  "lifetimeVarianceMS": 2400,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   2.112,
+   4.4,
+   6.16,
+   7.92
+  ],
+  "colors": [
+   [
+    0.56,
+    0.53,
+    0.48,
+    0
+   ],
+   [
+    0.56,
+    0.53,
+    0.48,
+    0.24
+   ],
+   [
+    0.56,
+    0.53,
+    0.48,
+    0.144
+   ],
+   [
+    0.56,
+    0.53,
+    0.48,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.9,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwHazeParticleB"
+ },
+ "dwHazeParticleC": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 8000,
+  "lifetimeVarianceMS": 2400,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   2.688,
+   5.6,
+   7.84,
+   10.08
+  ],
+  "colors": [
+   [
+    0.62,
+    0.58,
+    0.52,
+    0
+   ],
+   [
+    0.62,
+    0.58,
+    0.52,
+    0.24
+   ],
+   [
+    0.62,
+    0.58,
+    0.52,
+    0.144
+   ],
+   [
+    0.62,
+    0.58,
+    0.52,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.9,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwHazeParticleC"
+ },
+ "dwHazeParticleD": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/dust.color.dds",
+  "animTexName": "art/destructibleWorld/dust.color.dds",
+  "lifetimeMS": 8000,
+  "lifetimeVarianceMS": 2400,
+  "times": [
+   0,
+   0.12,
+   0.5,
+   1
+  ],
+  "sizes": [
+   2.112,
+   4.4,
+   6.16,
+   7.92
+  ],
+  "colors": [
+   [
+    0.56,
+    0.53,
+    0.48,
+    0
+   ],
+   [
+    0.56,
+    0.53,
+    0.48,
+    0.24
+   ],
+   [
+    0.56,
+    0.53,
+    0.48,
+    0.144
+   ],
+   [
+    0.56,
+    0.53,
+    0.48,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.9,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -22,
+  "spinRandomMax": 22,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwHazeParticleD"
+ },
+ "dwHazeEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwHazeParticleA dwHazeParticleB dwHazeParticleC dwHazeParticleD",
+  "ejectionPeriodMS": 95,
+  "periodVarianceMS": 23,
+  "ejectionVelocity": 3.2,
+  "velocityVariance": 1.44,
+  "thetaMin": 74,
+  "thetaMax": 90,
+  "blendStyle": "NORMAL",
+  "softParticles": 1,
+  "ejectionOffset": 0.6,
+  "softnessDistance": 1.5,
+  "name": "dwHazeEmitter"
+ },
+ "dwSplinterParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 1000,
+  "lifetimeVarianceMS": 300,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.19,
+   0.19,
+   0.179,
+   0.157
+  ],
+  "colors": [
+   [
+    0.62,
+    0.46,
+    0.28,
+    1
+   ],
+   [
+    0.62,
+    0.46,
+    0.28,
+    1
+   ],
+   [
+    0.62,
+    0.46,
+    0.28,
+    0.7
+   ],
+   [
+    0.62,
+    0.46,
+    0.28,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwSplinterParticleA"
+ },
+ "dwSplinterParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 1000,
+  "lifetimeVarianceMS": 300,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.15,
+   0.15,
+   0.141,
+   0.123
+  ],
+  "colors": [
+   [
+    0.44,
+    0.3,
+    0.18,
+    1
+   ],
+   [
+    0.44,
+    0.3,
+    0.18,
+    1
+   ],
+   [
+    0.44,
+    0.3,
+    0.18,
+    0.7
+   ],
+   [
+    0.44,
+    0.3,
+    0.18,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwSplinterParticleB"
+ },
+ "dwSplinterEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwSplinterParticleA dwSplinterParticleB",
+  "ejectionPeriodMS": 9,
+  "periodVarianceMS": 2,
+  "ejectionVelocity": 5.5,
+  "velocityVariance": 2.48,
+  "thetaMin": 0,
+  "thetaMax": 75,
+  "blendStyle": "NORMAL",
+  "softParticles": 0,
+  "name": "dwSplinterEmitter"
+ },
+ "dwGritParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 900,
+  "lifetimeVarianceMS": 270,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.112,
+   0.112,
+   0.101,
+   0.09
+  ],
+  "colors": [
+   [
+    0.6,
+    0.57,
+    0.52,
+    1
+   ],
+   [
+    0.6,
+    0.57,
+    0.52,
+    1
+   ],
+   [
+    0.6,
+    0.57,
+    0.52,
+    0.7
+   ],
+   [
+    0.6,
+    0.57,
+    0.52,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwGritParticleA"
+ },
+ "dwGritParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 900,
+  "lifetimeVarianceMS": 270,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.088,
+   0.088,
+   0.079,
+   0.07
+  ],
+  "colors": [
+   [
+    0.44,
+    0.42,
+    0.38,
+    1
+   ],
+   [
+    0.44,
+    0.42,
+    0.38,
+    1
+   ],
+   [
+    0.44,
+    0.42,
+    0.38,
+    0.7
+   ],
+   [
+    0.44,
+    0.42,
+    0.38,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwGritParticleB"
+ },
+ "dwGritEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwGritParticleA dwGritParticleB",
+  "ejectionPeriodMS": 8,
+  "periodVarianceMS": 2,
+  "ejectionVelocity": 4.8,
+  "velocityVariance": 2.16,
+  "thetaMin": 0,
+  "thetaMax": 75,
+  "blendStyle": "NORMAL",
+  "softParticles": 0,
+  "name": "dwGritEmitter"
+ },
+ "dwBrickGritParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 900,
+  "lifetimeVarianceMS": 270,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.112,
+   0.112,
+   0.101,
+   0.09
+  ],
+  "colors": [
+   [
+    0.52,
+    0.27,
+    0.2,
+    1
+   ],
+   [
+    0.52,
+    0.27,
+    0.2,
+    1
+   ],
+   [
+    0.52,
+    0.27,
+    0.2,
+    0.7
+   ],
+   [
+    0.52,
+    0.27,
+    0.2,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwBrickGritParticleA"
+ },
+ "dwBrickGritParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 900,
+  "lifetimeVarianceMS": 270,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.088,
+   0.088,
+   0.079,
+   0.07
+  ],
+  "colors": [
+   [
+    0.62,
+    0.56,
+    0.48,
+    1
+   ],
+   [
+    0.62,
+    0.56,
+    0.48,
+    1
+   ],
+   [
+    0.62,
+    0.56,
+    0.48,
+    0.7
+   ],
+   [
+    0.62,
+    0.56,
+    0.48,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwBrickGritParticleB"
+ },
+ "dwBrickGritEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwBrickGritParticleA dwBrickGritParticleB",
+  "ejectionPeriodMS": 8,
+  "periodVarianceMS": 2,
+  "ejectionVelocity": 4.8,
+  "velocityVariance": 2.16,
+  "thetaMin": 0,
+  "thetaMax": 75,
+  "blendStyle": "NORMAL",
+  "softParticles": 0,
+  "name": "dwBrickGritEmitter"
+ },
+ "dwGlintParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 850,
+  "lifetimeVarianceMS": 255,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.078,
+   0.078,
+   0.067,
+   0.056
+  ],
+  "colors": [
+   [
+    0.82,
+    0.94,
+    0.95,
+    0.85
+   ],
+   [
+    0.82,
+    0.94,
+    0.95,
+    0.85
+   ],
+   [
+    0.82,
+    0.94,
+    0.95,
+    0.595
+   ],
+   [
+    0.82,
+    0.94,
+    0.95,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.2,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwGlintParticleA"
+ },
+ "dwGlintParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/chip.color.dds",
+  "animTexName": "art/destructibleWorld/chip.color.dds",
+  "lifetimeMS": 850,
+  "lifetimeVarianceMS": 255,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.062,
+   0.062,
+   0.053,
+   0.044
+  ],
+  "colors": [
+   [
+    0.6,
+    0.78,
+    0.78,
+    0.85
+   ],
+   [
+    0.6,
+    0.78,
+    0.78,
+    0.85
+   ],
+   [
+    0.6,
+    0.78,
+    0.78,
+    0.595
+   ],
+   [
+    0.6,
+    0.78,
+    0.78,
+    0
+   ]
+  ],
+  "gravityCoefficient": 1,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.2,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwGlintParticleB"
+ },
+ "dwGlintEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwGlintParticleA dwGlintParticleB",
+  "ejectionPeriodMS": 6,
+  "periodVarianceMS": 1,
+  "ejectionVelocity": 5.0,
+  "velocityVariance": 2.25,
+  "thetaMin": 0,
+  "thetaMax": 80,
+  "blendStyle": "NORMAL",
+  "softParticles": 0,
+  "name": "dwGlintEmitter"
+ },
+ "dwLeafParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/leaf.color.dds",
+  "animTexName": "art/destructibleWorld/leaf.color.dds",
+  "lifetimeMS": 2600,
+  "lifetimeVarianceMS": 780,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.168,
+   0.168,
+   0.157,
+   0.146
+  ],
+  "colors": [
+   [
+    0.34,
+    0.42,
+    0.18,
+    1
+   ],
+   [
+    0.34,
+    0.42,
+    0.18,
+    1
+   ],
+   [
+    0.34,
+    0.42,
+    0.18,
+    0.7
+   ],
+   [
+    0.34,
+    0.42,
+    0.18,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.16,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.0
+   ]
+  ],
+  "name": "dwLeafParticleA"
+ },
+ "dwLeafParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/leaf.color.dds",
+  "animTexName": "art/destructibleWorld/leaf.color.dds",
+  "lifetimeMS": 2600,
+  "lifetimeVarianceMS": 780,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.132,
+   0.132,
+   0.123,
+   0.114
+  ],
+  "colors": [
+   [
+    0.44,
+    0.42,
+    0.2,
+    1
+   ],
+   [
+    0.44,
+    0.42,
+    0.2,
+    1
+   ],
+   [
+    0.44,
+    0.42,
+    0.2,
+    0.7
+   ],
+   [
+    0.44,
+    0.42,
+    0.2,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.16,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    1.0,
+    0.5
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "name": "dwLeafParticleB"
+ },
+ "dwLeafParticleC": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/leaf.color.dds",
+  "animTexName": "art/destructibleWorld/leaf.color.dds",
+  "lifetimeMS": 2600,
+  "lifetimeVarianceMS": 780,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.168,
+   0.168,
+   0.157,
+   0.146
+  ],
+  "colors": [
+   [
+    0.34,
+    0.42,
+    0.18,
+    1
+   ],
+   [
+    0.34,
+    0.42,
+    0.18,
+    1
+   ],
+   [
+    0.34,
+    0.42,
+    0.18,
+    0.7
+   ],
+   [
+    0.34,
+    0.42,
+    0.18,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.16,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.3,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.0,
+    0.5
+   ],
+   [
+    0.0,
+    1.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.5,
+    0.5
+   ]
+  ],
+  "name": "dwLeafParticleC"
+ },
+ "dwLeafEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwLeafParticleA dwLeafParticleB dwLeafParticleC",
+  "ejectionPeriodMS": 13,
+  "periodVarianceMS": 3,
+  "ejectionVelocity": 3.6,
+  "velocityVariance": 1.62,
+  "thetaMin": 0,
+  "thetaMax": 85,
+  "blendStyle": "NORMAL",
+  "softParticles": 0,
+  "name": "dwLeafEmitter"
+ },
+ "dwNeedleParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/leaf.color.dds",
+  "animTexName": "art/destructibleWorld/leaf.color.dds",
+  "lifetimeMS": 2200,
+  "lifetimeVarianceMS": 660,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.224,
+   0.224,
+   0.213,
+   0.202
+  ],
+  "colors": [
+   [
+    0.24,
+    0.33,
+    0.18,
+    1
+   ],
+   [
+    0.24,
+    0.33,
+    0.18,
+    1
+   ],
+   [
+    0.24,
+    0.33,
+    0.18,
+    0.7
+   ],
+   [
+    0.24,
+    0.33,
+    0.18,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.22,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwNeedleParticleA"
+ },
+ "dwNeedleParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/leaf.color.dds",
+  "animTexName": "art/destructibleWorld/leaf.color.dds",
+  "lifetimeMS": 2200,
+  "lifetimeVarianceMS": 660,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.176,
+   0.176,
+   0.167,
+   0.158
+  ],
+  "colors": [
+   [
+    0.33,
+    0.35,
+    0.2,
+    1
+   ],
+   [
+    0.33,
+    0.35,
+    0.2,
+    1
+   ],
+   [
+    0.33,
+    0.35,
+    0.2,
+    0.7
+   ],
+   [
+    0.33,
+    0.35,
+    0.2,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.22,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 1.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": true,
+  "textureCoords": [
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    0.5
+   ]
+  ],
+  "name": "dwNeedleParticleB"
+ },
+ "dwNeedleEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwNeedleParticleA dwNeedleParticleB",
+  "ejectionPeriodMS": 12,
+  "periodVarianceMS": 3,
+  "ejectionVelocity": 3.4,
+  "velocityVariance": 1.53,
+  "thetaMin": 0,
+  "thetaMax": 85,
+  "blendStyle": "NORMAL",
+  "softParticles": 0,
+  "name": "dwNeedleEmitter"
+ },
+ "dwSparkParticleA": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/spark.color.dds",
+  "animTexName": "art/destructibleWorld/spark.color.dds",
+  "lifetimeMS": 520,
+  "lifetimeVarianceMS": 156,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.146,
+   0.134,
+   0.101,
+   0.045
+  ],
+  "colors": [
+   [
+    1,
+    0.8,
+    0.45,
+    1
+   ],
+   [
+    1,
+    0.8,
+    0.45,
+    1
+   ],
+   [
+    1,
+    0.8,
+    0.45,
+    0.7
+   ],
+   [
+    1,
+    0.8,
+    0.45,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.9,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": false,
+  "name": "dwSparkParticleA"
+ },
+ "dwSparkParticleB": {
+  "class": "ParticleData",
+  "textureName": "art/destructibleWorld/spark.color.dds",
+  "animTexName": "art/destructibleWorld/spark.color.dds",
+  "lifetimeMS": 520,
+  "lifetimeVarianceMS": 156,
+  "times": [
+   0,
+   0.7,
+   0.9,
+   1
+  ],
+  "sizes": [
+   0.114,
+   0.106,
+   0.079,
+   0.035
+  ],
+  "colors": [
+   [
+    1,
+    0.62,
+    0.25,
+    1
+   ],
+   [
+    1,
+    0.62,
+    0.25,
+    1
+   ],
+   [
+    1,
+    0.62,
+    0.25,
+    0.7
+   ],
+   [
+    1,
+    0.62,
+    0.25,
+    0
+   ]
+  ],
+  "gravityCoefficient": 0.9,
+  "inheritedVelFactor": 0,
+  "dragCoefficient": 0.4,
+  "spinInitialMin": 0,
+  "spinInitialMax": 360,
+  "spinRandomMin": -240,
+  "spinRandomMax": 240,
+  "useInvAlpha": false,
+  "name": "dwSparkParticleB"
+ },
+ "dwSparkEmitter": {
+  "class": "ParticleEmitterData",
+  "particles": "dwSparkParticleA dwSparkParticleB",
+  "ejectionPeriodMS": 4,
+  "periodVarianceMS": 1,
+  "ejectionVelocity": 8.5,
+  "velocityVariance": 3.83,
+  "thetaMin": 15,
+  "thetaMax": 88,
+  "blendStyle": "ADDITIVE",
+  "softParticles": 0,
+  "orientParticles": true,
+  "orientOnVelocity": true,
+  "useLighting": false,
+  "name": "dwSparkEmitter"
+ }
 }

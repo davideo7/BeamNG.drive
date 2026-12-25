@@ -30,9 +30,18 @@ core_terrain = { getTerrainHeight = function(p) return groundAt(p.x, p.y) end }
 local function slope(x, y) gradX, gradY = math.tan(math.rad(x or 0)), math.tan(math.rad(y or 0)) end
 
 -- Copies get the box of the object they show, art pieces a box of their own.
-local art = { fracturedStump = { -1, -1, 0, 1, 1, 1 }, fracturedButt = { -.8, -.8, -.1, .8, .8, .1 }, rubblePile = { -1, -1, 0, 1, 1, 1 },
-  lumberPile = { -1, -1, 0, 1, 1, 1 }, splinter = { -.19, -.021, -.012, .2, .026, .021 },
-  masonryChip = { -.074, -.035, -.023, .084, .066, .052 }, glassShard = { -.08, -.031, -.003, .104, .067, .003 } }
+local art = setmetatable({}, { __index = function(t, name)
+  local f = io.open('mod/art/destructibleWorld/'..name..'.dae')
+  if not f then t[name] = false return false end
+  local text = f:read('*a'); f:close()
+  local box, i = { 1e9, 1e9, 1e9, -1e9, -1e9, -1e9 }, 0
+  for v in text:match('<float_array id="posA?"[^>]*>([^<]+)<'):gmatch('%S+') do
+    v = tonumber(v)
+    box[i%3+1], box[i%3+4], i = math.min(box[i%3+1], v), math.max(box[i%3+4], v), i+1
+  end
+  t[name] = box
+  return box
+end })
 local createPlain, named = createObject, {}
 function createObject(class)
   local o = createPlain(class)
@@ -80,7 +89,15 @@ function scenetree.findObjectById(id)
 end
 local function count(t) local n = 0 for _ in pairs(t) do n = n+1 end return n end
 
+local breakup -- functions of breakup.lua, to let them fail
+local plainRequire = require
+function require(name)
+  local result = plainRequire(name)
+  if not name:find('destructibleWorld/breakup$') then return result end
+  return function(DW) result(DW); breakup = DW.breakup end
+end
 local mod = S.load(arg[1])
+require = plainRequire
 local settings = mod._test.settings
 local defaultValue = {}
 for k, v in pairs(settings()) do defaultValue[k] = v end
@@ -504,11 +521,11 @@ run('house collapse', function()
   for _, p in ipairs(played) do heard = heard or p.file == 'collapse' end
   check(heard, 'collapse is heard')
   S.run(6)
-  local pile = alive('rubblePile')[1]
-  check(pile and #alive('house_01') == 0, 'a heap of rubble replaces the building')
+  local pile = alive('^rubbleHeap')[1]
+  check(pile, 'a heap of rubble replaces the building')
   if pile then
     local lo, hi = posture(pile)
-    check(math.abs(lo) < .05 and hi > .4 and hi < 1.5, string.format('heap is %.2f m high', hi))
+    check(lo > -.35 and lo < .02 and hi > .4 and hi < 1.8, string.format('heap is %.2f m high', hi))
   end
   local n = 0
   for _, c in ipairs(S.created) do if c.fields.class == 'ParticleEmitterNode' and not c.deleted then n = n+1 end end
@@ -572,7 +589,7 @@ run('missing audio and particle support', function()
   mod.reindex(); S.start()
   local ok = pcall(hit, S.pickup, 90, 90, 12, 3)
   createObject = old
-  check(ok and S.broken(list[1]) and S.broken(list[4]) and #alive('wood_picket') == 4, 'objects break as before')
+  check(ok and S.broken(list[1]) and S.broken(list[4]) and #alive('wood_picket') >= 4, 'objects break as before')
 end)
 
 -------------------------------------------------------------------- collision rebuilds
@@ -594,6 +611,199 @@ run('settled debris shares collision rebuilds', function()
   check(broke == 8 and promoted == 16, broke..' trees broken, '..promoted..' pieces turned solid')
   check(S.reloads <= broke+3, string.format('%d rebuilds for %d breaks', S.reloads, broke))
   be.reloadStaticCollision, os.clockhp = real, nil
+end)
+
+-------------------------------------------------------------------- how things come apart
+-- Loose pieces are only made with a player close by.
+local function spectate() local v = S.vehicle(S.car); v.pos = S.vec(15, -14, 0); v.parked = true; S.start() end
+local function debris(test)
+  local out = {}
+  for _, d in ipairs(mod._test.state().debris) do if not d.dead and (not test or test(d)) then out[#out+1] = d end end
+  return out
+end
+local function loose(kind) return debris(function(d) return d.fragment and (not kind or d.fragment == kind) end) end
+local function copies(name) return #alive('^'..name) end
+local function emitted(kind)
+  local n = 0
+  for _, o in ipairs(S.created) do if o.fields.class == 'ParticleEmitterNode' and o.fields.emitter == 'dw'..kind..'Emitter' then n = n+1 end end
+  return n
+end
+-- Nothing may hang in the air or lie buried once it has come to rest.
+local function lying(name)
+  local bad = 0
+  for _, d in ipairs(debris(function(d) return d.settled and d.kind ~= 'rise' end)) do
+    local lo = posture(d.obj)
+    if lo > (d.lieAt or 0)+.15 or lo < -.75 then bad = bad+1; print(string.format('        %s %s %.2f', shapeOf(d.obj), d.kind, lo)) end
+  end
+  check(bad == 0, name..' ends up on the ground')
+end
+
+run('a fence parts where it was hit', function()
+  local fences = {}
+  for i = -1, 1 do fences[i] = S.static('wood_picket_fence.dae', i*3.05, 0, 0, 0, 0, 0, S.picket(3)) end
+  S.start()
+  hit(S.car, 60, 90, 8, .7, 60, .4)
+  check(S.broken(fences[0]) and copies('wood_picket_fence') == 2, copies('wood_picket_fence')..' panels from one')
+  check(#loose('plank') >= 3 and #loose('splinter') >= 2, #loose('plank')..' boards and '..#loose('splinter')..' splinters')
+  local inside = 0
+  for _, d in ipairs(loose()) do if d.vel.y < 0 then inside = inside+1 end end
+  check(inside == 0, 'pieces leave ahead of the car')
+  S.run(6)
+  lying('the fence')
+end)
+run('a crate falls apart into its sides', function()
+  local o = S.static('crate_wood.dae', 0, 0, 1, 1, 1); S.start()
+  hit(S.car, 50, 90, 8, 6)
+  check(S.broken(o) and copies('crate_wood') == 5, copies('crate_wood')..' panels')
+  lying('the crate')
+end)
+run('a brick wall becomes bricks', function()
+  local o = S.static('brick_wall.dae', 0, 0, 6, .3, 2.2); spectate()
+  strike(o, 0, 1, 18); S.run(.4)
+  check(copies('brick_wall') >= 2 and #loose('brick')+#loose('clump') >= 8, copies('brick_wall')..' slabs, '..#loose()..' loose pieces')
+  S.run(5)
+  check(copies('brickHeap') == 1, 'a heap where it was hit')
+  lying('the wall')
+end)
+run('a concrete wall breaks into slabs with bare steel', function()
+  local o = S.static('concrete_wall_panel.dae', 0, 0, 6, .3, 2.5); spectate()
+  strike(o, 0, 1, 18); S.run(6)
+  check(copies('concrete_wall') >= 4 and #loose('rebar') >= 1 and #loose('concrete') >= 3, copies('concrete_wall')..' slabs')
+  lying('the wall')
+end)
+run('a house comes down wall by wall', function()
+  local o = S.static('house_01.dae', 0, 0, 10, 9, 6); spectate()
+  strike(o, 0, 1, 20)
+  local wide = 0
+  for _, c in ipairs(alive('house_01')) do
+    for i = 0, 7 do
+      local p = c.pos+c.X*((i%2 == 0 and c.lo.x or c.hi.x)*c.scale.x)+c.Y*((math.floor(i/2)%2 == 0 and c.lo.y or c.hi.y)*c.scale.y)
+      wide = math.max(wide, math.abs(p.x)-5, math.abs(p.y)-4.5)
+    end
+  end
+  check(copies('house_01') >= 5 and wide < .06, 'keeps its outline at first')
+  local first, last = nil, 0
+  for f = 1, 240 do
+    S.run(1/60, 60)
+    for _, d in ipairs(debris(function(d) return d.kind == 'topple' end)) do
+      if d.theta > .02 and not d.started then d.started = true; first = first or f; last = f end
+    end
+  end
+  check(first and last-first >= 6, 'the walls let go one after another')
+  S.run(4)
+  check(copies('rubbleHeap') >= 1 and copies('house_01') == 6, 'four walls and two roof halves lie on the heap')
+  check(emitted('Haze') >= 2, 'dust lingers')
+  lying('the house')
+end)
+run('heaps suit the building', function()
+  for shape, heap in pairs({ ['garden_shed.dae'] = 'lumberHeap', ['brick_house.dae'] = 'brickHeap', ['house_02.dae'] = 'rubbleHeap' }) do
+    S.reset()
+    local o = S.static(shape, 0, 0, 6, 5, 4); spectate()
+    strike(o, 1, 0, 20); S.run(3)
+    check(copies(heap) >= 1, shape..': '..heap)
+  end
+end)
+run('trees shed branches', function()
+  for shape, kind in pairs({ ['fir_small.dae'] = 'fir', ['oak_small.dae'] = 'leafy' }) do
+    S.reset()
+    local t = S.tree(shape, 0, 0, 8); S.start()
+    hit(S.pickup, 80, 90, 8, 3)
+    check(S.broken(t) and #loose(kind) >= 3, shape..': '..#loose(kind)..' branches')
+    check(emitted('Needle') == (kind == 'fir' and 1 or 0) and emitted('Leaf') == (kind == 'fir' and 0 or 1), 'needles or leaves')
+  end
+end)
+run('sparks from metal only', function()
+  local rail, bin = S.static('guardrail_4m.dae', 0, 0, 4, .3, .8), S.static('wood_picket_fence.dae', 40, 0, 3, .1, 1.1); spectate()
+  strike(bin, 0, 1, 20); S.run(.1)
+  check(emitted('Spark') == 0, 'wood does not spark')
+  strike(rail, 0, 1, 20); S.run(.1)
+  check(emitted('Spark') >= 1, 'steel does')
+end)
+
+run('objects still break when their pieces cannot be made', function()
+  local names, real = { 'open', 'parts', 'shell', 'collapse', 'scatter', 'chip', 'landed', 'flush', 'update' }, {}
+  for _, name in ipairs(names) do real[name] = breakup[name]; breakup[name] = function() error('broken '..name) end end
+  local house, crate = S.static('house_01.dae', 0, 0, 10, 9, 6), S.static('crate_wood.dae', 20, 0, 1, 1, 1); spectate()
+  strike(house, 0, 1, 20); strike(crate, 0, 1, 14); S.run(.3)
+  check(S.broken(house) and S.broken(crate) and copies('house_01') == 1 and copies('crate_wood') == 1, 'both fall in one piece')
+  S.run(6)
+  check(copies('house_01') == 0 and copies('crate_wood') == 1, 'and come to rest')
+  for name, f in pairs(real) do breakup[name] = f end
+  for i = #S.logs, 1, -1 do if S.logs[i]:find('into pieces', 1, true) then table.remove(S.logs, i) end end
+end)
+
+-------------------------------------------------------------------- the queue of loose pieces
+run('pieces are made a few at a time', function()
+  local all = {}
+  for i = 1, 12 do all[i] = S.static('window_standalone.dae', i*4, 0, 2.5, .1, 2) end
+  spectate(); S.run(6)
+  for _, o in ipairs(all) do strike(o, 0, 1, 15) end
+  local most, queued = 0, 0
+  for _ = 1, 40 do
+    local before = #S.created
+    S.run(1/60, 60)
+    local made = 0
+    for i = before+1, #S.created do if S.created[i].fields.class == 'TSStatic' then made = made+1 end end
+    most = math.max(most, made)
+  end
+  check(most <= 13 and #loose('glass') > 60, string.format('%d shards, at most %d in a frame', #loose('glass'), most))
+end)
+run('a repaired object gets no more pieces', function()
+  local o = S.static('house_01.dae', 0, 0, 10, 9, 6); spectate()
+  S.run(8)
+  for _ = 1, 3 do
+    strike(o, 0, 1, 20); S.run(.1)
+    mod.resetWorld()
+    S.run(3)
+    check(#debris() == 0 and #alive('.') == 0 and solid(o), 'nothing falls after the repair')
+  end
+  strike(o, 0, 1, 20); S.run(.1)
+  mod.reindex(); S.run(3)
+  local strays = #loose()
+  check(strays == 0 or S.broken(o), 'a scan drops what was waiting')
+end)
+run('every piece knows what it came from', function()
+  for i, s in ipairs({ { 'house_01.dae', 10, 9, 6 }, { 'brick_wall.dae', 5, .3, 2.2 }, { 'crate_wood.dae', 1, 1, 1 }, { 'boulder_small.dae', 1.5, 1.5, 1.2 } }) do
+    S.static(s[1], i*30, 0, s[2], s[3], s[4])
+  end
+  S.tree('fir_small.dae', 0, 0, 8)
+  spectate()
+  for _, o in ipairs(S.statics) do strike(o, 0, 1, 20) end
+  hit(S.pickup, 80, 90, 8, 1)
+  S.run(4)
+  local lost = 0
+  for _, d in ipairs(debris()) do if not (d.owner and d.owner.broken) then lost = lost+1 end end
+  check(lost == 0 and #debris() > 40, lost..' of '..#debris()..' without an owner')
+end)
+run('amount of debris', function()
+  local function pieces(detail)
+    S.reset()
+    settings().debrisDetail = detail
+    local o = S.static('house_01.dae', 0, 0, 10, 9, 6); local f = S.static('wood_picket_fence.dae', 30, 0, 3, .1, 1.1); spectate()
+    strike(o, 0, 1, 20); strike(f, 0, 1, 14); S.run(3)
+    local n = 0
+    for _, c in ipairs(S.created) do if c.fields.class == 'ParticleEmitterNode' then n = n+1 end end
+    return #loose(), n, #debris()
+  end
+  local full, half, none, dust, left = pieces(1), pieces(.5), pieces(0)
+  check(full > 1.4*half and half > 3, string.format('%d pieces at 1, %d at 0.5', full, half))
+  check(none == 0 and dust == 0 and left >= 2, 'at 0 only the object itself falls, without dust')
+  settings().debrisDetail = nil
+end)
+run('a wall that holds sheds chips', function()
+  local o = S.static('concrete_wall_panel.dae', 0, 0, 6, .6, 2.5); S.start()
+  mod.setSetting('toughness', 40)
+  hit(S.pickup, 60, 90, 8, 2)
+  check(not S.broken(o) and #loose('concrete') >= 1, #loose('concrete')..' chips')
+end)
+run('shapes are loaded ahead of the first crash', function()
+  S.static('wood_picket_fence.dae', 0, 0, 3, .1, 1.1); spectate(); S.run(8)
+  local seen = {}
+  for _, o in ipairs(S.created) do if o.fields.class == 'TSStatic' then seen[shapeOf(o)] = o.pos.z end end
+  local n, low = 0, true
+  for _, z in pairs(seen) do n = n+1; low = low and z < -2000 end
+  check(n >= 30 and low, n..' shapes, out of sight')
+  check(#alive('.') == 0 and #debris() == 0, 'none is left behind')
 end)
 
 -------------------------------------------------------------------- soak

@@ -349,5 +349,120 @@ v = S.vehicle(S.car); S.aim(v, 200, 5); S.run(110, 20)
 local cached = mod._test.state().forestCached
 check(cached and cached < 3000, 'forest records are let go again ('..tostring(cached)..' kept)')
 
+-- The limits below are counts, not times, and far above what is needed.
+do
+  local forest = core_forest.getForestObject():getData()
+  -- frames(n, each): most and mean per frame of whatever count() returns the total of
+  local function perFrame(n, count, each)
+    local most, first = 0, count()
+    for _ = 1, n do
+      local before = count()
+      if each then each() end
+      mod.onUpdate(1/60, 1/60, 1/60)
+      most = math.max(most, count()-before)
+    end
+    return most, (count()-first)/n
+  end
+  local function roll() for _, car in ipairs(S.vehicles) do car.pos = car.pos+car.vel*(1/60) end end
+  local function rays() return S.rays end
+  local function garbage() return collectgarbage('count') end
+
+  scene('parked traffic')
+  for i = 1, 60 do S.static('street_light_a.dae', i*4, 3, 0, 0, 0, 0, S.streetlight(7, 3)) end
+  S.start()
+  for i = 1, 30 do S.aim(S.vehicle(S.car), 0, 0, 90, i*8, 0) end
+  S.run(1)
+  collectgarbage(); collectgarbage('stop')
+  local _, kb = perFrame(200, garbage)
+  collectgarbage('restart')
+  check(kb/30 < .5, string.format('a resting vehicle leaves %.2f kB of garbage a frame', kb/30))
+
+  scene('traffic among objects it does not touch')
+  for y = -40, 200, 10 do
+    S.static('street_light_a.dae', 4, y, 0, 0, 0, 0, S.streetlight(7, 3))
+    S.static('wood_picket_fence.dae', -1.6, y, 0, 0, 0, 90, S.picket(8))
+    S.static('street_light_a.dae', 5, y+5, 0, 0, 0, 180, S.streetlight(7, 3))
+  end
+  S.start()
+  v = S.vehicle(S.car); S.aim(v, 60, 0)
+  local w = S.vehicle(S.semi); S.aim(w, 80, 0, 90, 2.3, 20)
+  S.run(.3)
+  local most, mean = perFrame(150, rays, roll)
+  check(#mod._test.state().broken == 0 and most <= 80 and mean < 60, string.format('at most %d rays in a frame, %.1f on average', most, mean))
+  S.vehicles = { v }; S.aim(v, 60, 0); S.run(.3)
+  most, mean = perFrame(150, rays, roll)
+  check(most <= 20 and mean < 5, string.format('a car on its own: at most %d, %.1f on average', most, mean))
+
+  scene('many cars in a dense forest')
+  local read = 0
+  for i = 1, 6000 do
+    local x = (i*.7391)%60-30
+    if math.abs(x) > 4 then
+      local tree = S.tree('pine_small.dae', x, i*.1, 8)
+      local box = tree.getWorldBox
+      function tree:getWorldBox() read = read+1; return box(self) end
+    end
+  end
+  S.start()
+  for i = 1, 8 do S.aim(S.vehicle(S.car), 0, 0, 90, 0, i*20) end
+  S.run(2)
+  S.forestQueries = 0
+  local speed = 0
+  most, mean = perFrame(600, function() return read end, function()
+    speed = math.min(30, speed+.2)
+    for _, car in ipairs(S.vehicles) do car.vel = car.dir*speed end
+    roll()
+  end)
+  check(most <= 80, string.format('at most %d trees read in a frame, %.1f on average', most, mean))
+  check(S.forestQueries < 2400, S.forestQueries..' forest queries in 10 s')
+
+  -- Each kind of forest interface has to find a tree that comes into reach, once.
+  local circle = forest.getItemsCircle
+  local interfaces = {
+    { 'as in the game', circle },
+    { 'queries that look at the height', function(self, p, r)
+      local out = {}
+      for _, t in ipairs(circle(self, p, r)) do if (t.pos.x-p.x)^2+(t.pos.y-p.y)^2+(t.pos.z-p.z)^2 <= r*r then out[#out+1] = t end end
+      return out
+    end },
+    { 'only a list of all items', nil },
+  }
+  for _, interface in ipairs(interfaces) do
+    scene('forest: '..interface[1])
+    local here, far = S.tree('pine_small.dae', 0, 0, 7), S.tree('pine_small.dae', 0, 150, 7)
+    forest.getItemsCircle, forest.getItems = interface[2], function() return S.items end
+    S.start()
+    v = hit(S.pickup, 90, 90, 30, 2)
+    local first = S.broken(here) ~= nil
+    S.vehicles = {}
+    mod.resetWorld()
+    v = hit(S.pickup, 90, 90, 12, 2)
+    check(first and S.broken(here) and not S.broken(far), 'the tree breaks, and again right after a repair')
+    v = hit(S.pickup, 90, 90, 12, 2, 60, 0, 150)
+    check(S.broken(far) and #mod._test.state().broken == 2, 'so does one further on, and each only once')
+  end
+  forest.getItemsCircle, forest.getItems = circle, nil
+
+  scene('tree added while driving')
+  S.tree('pine_small.dae', 40, 0, 7); S.start()
+  v = S.vehicle(S.pickup); S.aim(v, 36, 100); S.run(5)
+  o = S.tree('pine_small.dae', 0, 0, 7); mod.onUpdate(0, 0, 0)
+  be:reloadStaticCollision(); S.run(8)
+  check(S.broken(o), 'is found')
+end
+
+-- Its own size says 30 cm by 30 cm by 30 m, but along the ground it is 30 m long.
+for _, x in ipairs({ 0, 14 }) do
+  scene(string.format('pole lying on its side, %.1f m from its middle', x))
+  o = S.static('utility_pole_wood.dae', 0, 0, 30, .3, .8)
+  o.getObjBox = function() return { minExtents = S.vec(-.15, -.15, 0), maxExtents = S.vec(.15, .15, 30) } end
+  o.getTransform = function()
+    return { getColumn = function(_, i) return i == 0 and S.vec(0, 0, -1) or i == 1 and S.vec(0, 1, 0) or i == 2 and S.vec(1, 0, 0) or S.vec(-15, 0, .4) end }
+  end
+  S.start()
+  v = hit(S.tank or S.semi, 90, 90, 12, 2, 60, x)
+  check(S.broken(o), 'a heavy vehicle breaks it')
+end
+
 print(failures == 0 and '\nAll '..checks..' impact checks passed.' or '\n'..failures..' of '..checks..' failed')
 os.exit(failures == 0 and 0 or 1)
