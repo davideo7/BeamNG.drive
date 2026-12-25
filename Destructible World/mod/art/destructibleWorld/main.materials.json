@@ -66,5 +66,26 @@
         "roughnessFactor": 0.95
       }
     ]
+  },
+  "dwRubble": {
+    "name": "dwRubble",
+    "mapTo": "dwRubble",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [{"baseColorFactor": [0.42, 0.4, 0.37, 1], "roughnessFactor": 0.95}]
+  },
+  "dwRubbleDust": {
+    "name": "dwRubbleDust",
+    "mapTo": "dwRubbleDust",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [{"baseColorFactor": [0.33, 0.29, 0.25, 1], "roughnessFactor": 1}]
+  },
+  "dwPlank": {
+    "name": "dwPlank",
+    "mapTo": "dwPlank",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [{"baseColorFactor": [0.47, 0.345, 0.22, 1], "roughnessFactor": 0.88}]
   }
 }

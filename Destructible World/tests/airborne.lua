@@ -1,4 +1,5 @@
 -- Run from the Destructible World folder with luajit tests/airborne.lua.
+package.path = 'mod/lua/?.lua;'..package.path
 local world = dofile('mod/lua/ge/extensions/destructibleWorld.lua')._test
 local function v(x,y,z) return {x=x,y=y,z=z} end
 local x, y = v(1,0,0), v(0,1,0)

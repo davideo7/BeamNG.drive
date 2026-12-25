@@ -1,0 +1,6 @@
+{
+  "bindings": [
+    {"control":"alt shift u", "action":"destructibleWorld_toggleWindow"},
+    {"control":"alt shift j", "action":"destructibleWorld_repair"}
+  ]
+}
