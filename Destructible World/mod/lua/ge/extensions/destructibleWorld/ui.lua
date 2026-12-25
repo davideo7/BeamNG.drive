@@ -359,5 +359,43 @@ function M.onRegisterQuickAccessMenus()
   if not ok then warnOnce('radial', 'Could not add to the radial menu: %s', tostring(err)) end
 end
 
+-------------------------------------------------------------------------------
+-- Page in the shared Mod Menu (sharedModMenu.lua)
+-------------------------------------------------------------------------------
+local function menuPage()
+  local preset = DW.currentPreset()
+  local presets = {}
+  for i, p in ipairs(DW.presets) do presets[i] = { p.id, p.label } end
+  if not preset then presets[#presets+1] = { 'custom', 'Custom' } end
+  local function toggle(key, label, help)
+    return { id = key, label = label, toggle = settings[key], hint = help, onSet = function(_, on) M.setSetting(key, on) end }
+  end
+  return {
+    toggle('enabled', 'Things can break'),
+    { id = 'preset', label = 'How tough', options = presets, current = preset and preset.id or 'custom',
+      hint = preset and preset.hint, onSet = function(_, id) M.applyPreset(id) end },
+    { id = 'demolish', label = 'Demolish what I look at', hint = 'Breaks it, however strong it is', onSelect = function() M.demolish() end },
+    { id = 'undo', label = 'Undo last crash', hint = 'Press again to go further back', onSelect = function() M.undoLastBreak() end },
+    { id = 'nearby', label = 'Repair nearby', hint = string.format('Within %.0f m of you', settings.repairRadius), onSelect = function() M.repairNearby() end },
+    { id = 'repair', label = 'Repair world', onSelect = function() M.resetWorld() end },
+    toggle('autoRepair', 'Repair by itself', 'After a while, once nobody is near'),
+    toggle('repairOnReset', 'Repair on vehicle reset'),
+    toggle('affectAllVehicles', 'Traffic breaks things too'),
+    { id = 'debris', label = 'Small pieces', number = settings.debrisDetail*100, min = 0, max = 100, step = 10, format = '%.0f%%',
+      hint = 'Fewer if breaking things costs you frames', onSet = function(_, value) store('debrisDetail', value/100) end },
+    { id = 'volume', label = 'Break sounds', number = settings.soundVolume*100, min = 0, max = 100, step = 10, format = '%.0f%%',
+      onSet = function(_, value) store('soundVolume', value/100) end },
+    { id = 'window', label = 'All settings', hint = 'Opens the window, for a mouse', closeAfterSelect = true,
+      onSelect = function() if not DW.showWindow then M.toggleWindow() end end },
+  }
+end
+
+function M.onSharedModMenuItems(items)
+  if not DW.available then return end
+  items[#items+1] = { id = 'destructibleWorld', order = 40, label = 'Breakable world', title = 'Destructible World',
+    value = settings.enabled and string.format('%d broken >', DW.stats.broken) or 'Off >',
+    hint = 'Demolish, undo, repair and settings', page = menuPage }
+end
+
 DW.storeSettings, DW.drawWindow = storeSettings, drawWindow
 end

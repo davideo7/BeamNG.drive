@@ -1,0 +1,32 @@
+{
+  "bindings": [
+    {
+      "control": "dpov",
+      "action": "sharedModMenu_open"
+    },
+    {
+      "control": "dpov",
+      "action": "sharedModMenu_down"
+    },
+    {
+      "control": "upov",
+      "action": "sharedModMenu_up"
+    },
+    {
+      "control": "lpov",
+      "action": "sharedModMenu_left"
+    },
+    {
+      "control": "rpov",
+      "action": "sharedModMenu_right"
+    },
+    {
+      "control": "btn_a",
+      "action": "sharedModMenu_select"
+    },
+    {
+      "control": "btn_b",
+      "action": "sharedModMenu_back"
+    }
+  ]
+}

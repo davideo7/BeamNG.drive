@@ -1,0 +1,6 @@
+{
+  "bindings": [
+    {"control": "g", "action": "speedMultiplier_boost"},
+    {"control": "alt shift g", "action": "speedMultiplier_toggle"}
+  ]
+}

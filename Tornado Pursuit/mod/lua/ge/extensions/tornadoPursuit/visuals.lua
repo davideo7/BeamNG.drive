@@ -180,6 +180,7 @@ local function makeEmitter(kind, index, p)
   local object = createObject('ParticleEmitterNode')
   object:setField('dataBlock', 0, 'tpEmitterNode')
   object:setField('emitter', 0, emitterName)
+  object:setField('canSave', 0, '0')
   serial = serial + 1
   object:setPosition(p)
   object:registerObject('tpStormEmitter' .. serial)

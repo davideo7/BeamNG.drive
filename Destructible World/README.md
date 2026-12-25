@@ -243,8 +243,9 @@ Change keys in **Options → Controls → Bindings → Gameplay**:
   the middle of the view, however strong it is.
 * **Destructible World: enable / disable** (no default key)
 
-With a controller, the same actions are in the radial menu under **Vehicle**,
-**Breakable world**.
+The most used settings and actions are also in the [Mod Menu](../README.md#the-mod-menu):
+**Alt+Shift+M**, or hold **D-pad Down** on a controller. The actions are in the radial menu
+as well, under **Vehicle**, **Breakable world**.
 
 The settings window has six pages:
 
@@ -377,14 +378,14 @@ Run the tests with LuaJIT from this folder. They use a stand-in for the game
 damage, sound or graphics, so changes still need a drive in BeamNG.
 
 ```bash
-for t in airborne driving impacts aftermath tornado features everything soak; do luajit tests/$t.lua || break; done
+for t in menu airborne driving impacts aftermath tornado features everything soak; do luajit tests/$t.lua || break; done
 ```
 
 `soak.lua` drives, breaks and repairs at random and takes about half a minute.
 `luajit tests/perf.lua` and `luajit tests/perf_debris.lua` measure time, garbage and rays
 per frame, without the game's own cost.
 
-`python3 tools/package_mod.py` rebuilds `DestructibleWorld.zip`, and
+`python3 Tools/build.py` in the repository's main folder rebuilds `DestructibleWorld.zip`, and
 `tools/generate_effects.py`, `tools/generate_debris.py` and `tools/generate_tree_art.py`
 rebuild the original art and sounds.
 

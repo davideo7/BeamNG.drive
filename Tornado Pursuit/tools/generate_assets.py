@@ -162,6 +162,31 @@ def audio():
     sf.write(ART / 'vortex.ogg', roar*.60, rate, format='OGG', subtype='VORBIS')
 
 
+def thunder():
+    # A crack, then a rumble that rolls away.
+    import soundfile as sf
+
+    local_rng = np.random.default_rng(60127)
+    rate = 22050
+    t = np.arange(int(rate * 5.5)) / rate
+    frequencies = np.fft.rfftfreq(t.size, 1/rate)
+
+    def noise(center, steepness):
+        spectrum = np.fft.rfft(local_rng.normal(size=t.size))
+        spectrum *= (frequencies / (frequencies + 28)) / (1 + (frequencies/center)**steepness)
+        signal = np.fft.irfft(spectrum, t.size)
+        return signal / np.std(signal)
+
+    crack = noise(2600, 1.6) * np.exp(-t/.09) * np.minimum(1, t/.004)
+    rolls = np.zeros_like(t)
+    for start, strength, length in [(.05, 1, .7), (.55, .75, .8), (1.15, .85, .9), (2.0, .5, 1.1), (3.0, .3, 1.0)]:
+        since = np.clip(t-start, 0, None)
+        rolls += strength * np.minimum(1, since/.06) * np.exp(-since/length)
+    sound = np.tanh(.55*crack + .42*noise(130, 1.5)*rolls)
+    sound *= np.minimum(1, (t[-1]-t)/.8)
+    sf.write(ART / 'thunder.ogg', sound*.75, rate, format='OGG', subtype='VORBIS')
+
+
 def mesh(name, boards):
     vertices, triangles = [], []
     sides = [(0, 2, 1, 3), (4, 5, 6, 7), (0, 1, 4, 5),
@@ -218,4 +243,5 @@ if __name__ == '__main__':
     wall_cloud()
     particle_data()
     audio()
+    thunder()
     wood()

@@ -16,6 +16,7 @@ local function spawn(model, p, scale)
   shape:setField('shapeName', 0, art .. model .. '.dae')
   shape:setField('collisionType', 0, 'None')
   shape:setField('decalType', 0, 'None')
+  shape:setField('canSave', 0, '0')
   serial = serial + 1
   shape:setPosition(p)
   shape:setScale(vec3(scale,scale,scale))

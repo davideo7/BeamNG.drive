@@ -13,7 +13,8 @@
 --   * Gunpowder: a hard crash (a speed change of more than about 30 km/h within a tenth of a second) sets off one
 --     cartoon boom: a burst of flame and smoke, a bang, a small hop, and the trunk is empty.
 --   * When a trunk / tailgate latch at the back opens (a coupler between two nodes of this vehicle detaches), part of
---     the load spills out. The spill itself is drawn by the game-engine side.
+--     the load spills out. While it stays open, more trickles out whenever the car accelerates, climbs or bounces.
+--     The spill itself is drawn by the game-engine side.
 
 local M = {}
 
@@ -24,11 +25,17 @@ local MAX_CARGO_FACTOR = 2.5       -- cargo is capped at this many times the emp
 local CRASH_WINDOW = 0.12          -- s
 local CRASH_DELTA_V = 8.5          -- m/s within CRASH_WINDOW counts as a hard crash
 local BOOM_COOLDOWN = 2            -- s
+local TRICKLE_INTERVAL = 0.6       -- s between small spills from an open trunk
+local TRICKLE_SHARE = 0.06         -- of a full load, each time
+local TRICKLE_PUSH = 2             -- m/s^2 toward the open back that gets the load moving
 local STATUS_INTERVAL = 0.25       -- s between status reports to the game-engine side
 local GRAVITY = 9.81
 local BOOM_SOUND = "event:>Vehicle>Failures>engine_explode"
 
-local cargo = {active = false, material = nil, fill = 0, density = 0, explosive = false, spillShare = 0.5, slosh = nil}
+local cargo = {active = false, material = nil, fill = 0, density = 0, explosive = false, spillShare = 0.5, slosh = nil, secured = false}
+local openLatches = {}             -- ["a:b"] = true for latches at the back that are open
+local trickleTimer = 0
+local weights = {}                 -- reused by applyMasses
 local trunk = nil                  -- cargo area, built on first use
 local currentMass, targetMass = 0, 0
 local appliedExtra = {}            -- [cid] = kg added on top of the node's own weight
@@ -52,6 +59,11 @@ local function sendStatus()
   lastStatusMass = currentMass
   if trunk and trunk.ok then
     toGE("onVehicleStatus(%d, %.1f, %.3f, %d, %q, true)", obj:getId(), currentMass, trunk.volume, #trunk.nodes, trunk.source)
+    if trunk.source == "cargo area" and not trunk.reported then
+      trunk.reported = true
+      toGE("onCargoArea(%d, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f)", obj:getId(),
+        trunk.box.f, trunk.box.l, trunk.box.u, trunk.half.f, trunk.half.l, trunk.height)
+    end
   else
     toGE("onVehicleStatus(%d, 0, 0, 0, %q, false)", obj:getId(), trunk and trunk.reason or "")
   end
@@ -207,6 +219,8 @@ local function buildTrunk()
   end
   result.spread = max(0.01, spread / n)
   local height = min(1.5, max(0.3, (nuMax - nuMin) + 0.15))
+  result.height = height
+  result.box = {f = (nfMin + nfMax) * 0.5, l = (nlMin + nlMax) * 0.5, u = nuMin} -- middle of its floor
   -- the node box includes bumpers and walls: about 60% of it is usable space
   result.volume = min(20, max(0.05, (nfMax - nfMin) * (nlMax - nlMin) * height * 0.6))
   -- the back edge of the cargo area, where a spill comes out
@@ -245,7 +259,7 @@ local function applyMasses()
   if not trunk or not trunk.ok then return end
   local nodes, lp, c = trunk.nodes, trunk.localPos, trunk.center
   local of, ol = sloshState.f, sloshState.l
-  local weights, total = {}, 0
+  local total = 0
   for i, cid in ipairs(nodes) do
     local p = lp[cid]
     local w = max(0.05, 1 + ((p.f - c.f) * of + (p.l - c.l) * ol) / trunk.spread)
@@ -300,10 +314,11 @@ local function worldNodePos(cid)
   return obj:getPosition() + obj:getNodePosition(cid)
 end
 
-local function spill(reason)
+-- spilled: how much falls out, as a share of a full load. Without it, "dump" empties the trunk and the material
+-- decides the rest.
+local function spill(reason, spilled)
   if not cargo.active or cargo.fill <= 0 or not trunk or not trunk.ok then return end
-  local share = cargo.spillShare or 0.5
-  local spilled = cargo.fill * share
+  spilled = min(cargo.fill, spilled or cargo.fill * (reason == "dump" and 1 or cargo.spillShare or 0.5))
   local origin = vec3(0, 0, 0)
   for _, cid in ipairs(trunk.rearNodes) do origin = origin + worldNodePos(cid) end
   origin = origin / #trunk.rearNodes
@@ -313,6 +328,7 @@ local function spill(reason)
   local vel = vec3(obj:getVelocity())
   cargo.fill = cargo.fill - spilled
   targetMass = wantedMass()
+  if cargo.fill <= 0.001 then cargo.fill = 0 end
   toGE("onSpill(%d, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.4f, %.4f, %q)", obj:getId(),
     origin.x, origin.y, origin.z, back.x, back.y, back.z, vel.x, vel.y, vel.z, spilled, cargo.fill, reason or "")
 end
@@ -365,6 +381,7 @@ local function setCargo(params)
   cargo.explosive = params.explosive == true
   cargo.spillShare = tonumber(params.spillShare) or 0.5
   cargo.slosh = type(params.slosh) == "table" and params.slosh or nil
+  cargo.secured = params.secured == true
   cargo.active = fill > 0 and cargo.density > 0
   if cargo.active or currentMass > 0 then ensureTrunk() end
   targetMass = wantedMass()
@@ -394,6 +411,19 @@ local function updateGFX(dt)
     boom(min(1, cargo.fill))
   end
 
+  if next(openLatches) and cargo.fill > 0 and not cargo.secured and trunk and trunk.ok then
+    trickleTimer = trickleTimer - dt
+    if trickleTimer <= 0 then
+      -- pushed out of the back by accelerating or climbing, or shaken out by a bump
+      local fwd = vec3(obj:getDirectionVector())
+      local push = accel:dot(fwd) + GRAVITY * fwd.z
+      if push > TRICKLE_PUSH or abs(accel.z) > GRAVITY then
+        trickleTimer = TRICKLE_INTERVAL
+        spill("trickle", TRICKLE_SHARE)
+      end
+    end
+  end
+
   -- ease the weight toward the target
   local diff = targetMass - currentMass
   local step = max(MASS_RATE_MIN, abs(diff) * 3) * dt
@@ -416,14 +446,35 @@ local function updateGFX(dt)
   end
 end
 
--- a latch between two nodes of this vehicle opened: if it is at the back, the trunk / tailgate just popped open
-local function onCouplerDetached(nodeId, obj2id, obj2nodeId, breakForce)
-  if not cargo.active or cargo.fill <= 0 or obj2id ~= obj:getId() then return end
-  if not ensureTrunk() then return end
+-- the latch between these two nodes, if it is one at the back of this vehicle
+local function rearLatch(nodeId, obj2id, obj2nodeId)
+  if obj2id ~= obj:getId() or not ensureTrunk() then return nil end
   local lp = trunk.localPos
   local limit = trunk.fMin + 0.35 * (trunk.fMax - trunk.fMin)
   local a, b = lp[nodeId], lp[obj2nodeId]
-  if (a and a.f <= limit) or (b and b.f <= limit) then spill("open") end
+  if (a and a.f <= limit) or (b and b.f <= limit) then return min(nodeId, obj2nodeId) .. ":" .. max(nodeId, obj2nodeId) end
+end
+
+-- a latch at the back opened: the trunk / tailgate just popped open
+local function onCouplerDetached(nodeId, obj2id, obj2nodeId, breakForce)
+  if not cargo.active or cargo.fill <= 0 then return end
+  local latch = rearLatch(nodeId, obj2id, obj2nodeId)
+  if not latch or openLatches[latch] then return end
+  local first = next(openLatches) == nil
+  openLatches[latch] = true
+  -- a tailgate has two latches; it opens once
+  if first and not cargo.secured then
+    trickleTimer = TRICKLE_INTERVAL
+    spill("open")
+  end
+end
+
+local function onCouplerAttached(nodeId, obj2id, obj2nodeId)
+  if next(openLatches) == nil then return end
+  local latch = rearLatch(nodeId, obj2id, obj2nodeId)
+  if not latch or not openLatches[latch] then return end
+  openLatches[latch] = nil
+  if next(openLatches) == nil then toGE("onTrunkClosed(%d)", obj:getId()) end
 end
 
 local function onReset()
@@ -432,6 +483,7 @@ local function onReset()
   currentMass = 0
   sloshState.f, sloshState.l, sloshState.vf, sloshState.l_v = 0, 0, 0, 0
   table.clear(velocityHistory)
+  table.clear(openLatches)
   boomCooldown = BOOM_COOLDOWN
   targetMass = wantedMass()
 end
@@ -446,6 +498,7 @@ M.dump = dump
 M.getStatus = getStatus
 M.updateGFX = updateGFX
 M.onCouplerDetached = onCouplerDetached
+M.onCouplerAttached = onCouplerAttached
 M.onReset = onReset
 M.onExtensionLoaded = onExtensionLoaded
 

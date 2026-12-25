@@ -7,8 +7,8 @@ An installable PC mod for solo Freeroam and local split-screen in BeamNG.drive. 
 1. [Download `tornado_pursuit_davideo7.zip`](./tornado_pursuit_davideo7.zip).
 2. Use **Launcher → Manage User Folder → Open in Explorer** and put the ZIP in `mods`. Keep it zipped.
 3. Enter **Freeroam**. Start with **East Coast USA**. Set up local split-screen in BeamNG before spawning if you want one tornado per player.
-4. Hold **D-pad Down** on an XInput controller and choose **Tornado**, or press **Shift+Alt+T** for settings. Both actions can be rebound in **Options → Controls**. The stock Vehicle radial also has a **Tornado** entry.
-5. Choose a preset and press **Spawn**. **Shift+Alt+Y** clears all tornadoes. The last setup is saved in `settings/tornado_pursuit_davideo7.json` in your BeamNG user folder.
+4. Press **Shift+Alt+T** for the settings, or open the [Mod Menu](../README.md#the-mod-menu): **Alt+Shift+M**, or hold **D-pad Down** on a controller, and choose **Tornado**. The stock Vehicle radial also has a **Tornado** entry. Keys can be changed in **Options → Controls**.
+5. Click a strength at the top for one tornado at once, or set everything up and press **Spawn**. **Shift+Alt+Y** clears all tornadoes. The last setup is saved in `settings/tornado_pursuit_davideo7.json` in your BeamNG user folder.
 
 ## Storm controls
 
@@ -18,6 +18,15 @@ An installable PC mod for solo Freeroam and local split-screen in BeamNG.drive. 
 - **Player Midpoint** steers the storm toward the live center of the active players' vehicles. In solo it follows your vehicle. Find it under **Movement** in the spawn panel or controller radial.
 - Movement also offers straight, wandering and stationary travel. Advanced controls include spin, duration, prop destruction and warning audio. **Storm Chaser** hides the explicit touchdown countdown and announcement. Listen for the storm and watch for scud, flying wood and blowing dust.
 - **Graphics** in the mod panel controls particle and debris budgets. Start with High for solo play. Balanced and Low reduce emitters independently of the wind simulation. Rain-wrapped storms add precipitation and thicker fog on maps with a rain object.
+
+## On screen, records and seasons
+
+- **Storm info:** how far away the nearest tornado is and in which direction, seen from your car, and the wind at your car, in the units the game uses. In Storm Chaser mode only the wind is shown. Switch it off under **Graphics, sound and display**.
+- **Escape time:** in Escape Driver mode, a clock counts while a tornado that follows the players is within 1200 m of you. It ends when the funnel reaches your car, or when the storm dies out and you got away. Your longest time is kept in `settings/tornado_pursuit_records.json`.
+- **Storm season:** a new storm with your settings forms 40 to 140 seconds after the last one ends. It lasts until you switch it off or leave the level. In a season, storms without a time limit last four minutes.
+- **Lightning:** bolts around the storm every 7 to 20 seconds, with thunder that arrives with the speed of sound. **These are bright flashes. If you are sensitive to them, switch Lightning off** in the same place or in the Mod Menu.
+
+## How the storm behaves
 
 The funnel shares one moving wind field across vehicles, debris and supported map
 objects. Forward travel strengthens winds on the advancing side. The wall cloud
@@ -187,9 +196,10 @@ still cause a visible pause when many objects break.
 
 **Still to verify**
 
+- Storm info, escape times, storm seasons, lightning, thunder and the Mod Menu page. They were tested offline with `luajit Tools/tests/tornado.lua`, not in the game.
 - Physical XInput controller behavior with two people driving, split-screen frame rate on other PCs, and audio balance on shared speakers.
 - Individual detached-part tracking and Storm Chaser versus Escape Driver are outside this release. Tornado condensation and scud are layered particles, so the exact look depends on the level’s sky and rain setup.
 
 ## Source and packaging
 
-`mod/` mirrors the ZIP root. Run `python tools/package_mod.py` from this folder to rebuild the ZIP. `tools/generate_assets.py` regenerates the original particle art, sound and wood models using Python with NumPy, Pillow and SoundFile. The package includes the generated assets and runs without Python or other mods.
+`mod/` mirrors the ZIP root. Run `python3 Tools/build.py` from the repository's main folder to rebuild the ZIP. `tools/generate_assets.py` regenerates the original particle art, sound and wood models using Python with NumPy, Pillow and SoundFile. The package includes the generated assets and runs without Python or other mods.

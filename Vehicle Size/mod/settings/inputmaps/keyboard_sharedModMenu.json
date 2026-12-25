@@ -1,0 +1,5 @@
+{
+  "bindings": [
+    {"control": "alt shift m", "action": "sharedModMenu_window"}
+  ]
+}

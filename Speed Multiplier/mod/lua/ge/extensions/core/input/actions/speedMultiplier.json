@@ -1,0 +1,6 @@
+{
+  "speedMultiplier_boost": {"cat": "gameplay", "order": 910, "ctx": "tlua", "onChange": "local e = extensions.speedMultiplier if e then e.onBoostButton(PLAYER, VALUE) end", "title": "Speed Multiplier: hold to boost", "desc": "Used when Boost is set to 'While boost is held'."},
+  "speedMultiplier_toggle": {"cat": "gameplay", "order": 911, "ctx": "tlua", "onDown": "local e = extensions.speedMultiplier if e then e.onKey(PLAYER, 'toggle') end", "title": "Speed Multiplier: on / off", "desc": "Switch between stock speed and your last speed."},
+  "speedMultiplier_faster": {"cat": "gameplay", "order": 912, "ctx": "tlua", "onDown": "local e = extensions.speedMultiplier if e then e.onKey(PLAYER, 'faster') end", "title": "Speed Multiplier: faster", "desc": "Raise the speed by 0.5x."},
+  "speedMultiplier_slower": {"cat": "gameplay", "order": 913, "ctx": "tlua", "onDown": "local e = extensions.speedMultiplier if e then e.onKey(PLAYER, 'slower') end", "title": "Speed Multiplier: slower", "desc": "Lower the speed by 0.5x."}
+}

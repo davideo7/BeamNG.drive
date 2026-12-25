@@ -1,0 +1,5 @@
+{
+  "vehicleSize_bigger": {"cat": "gameplay", "order": 920, "ctx": "tlua", "onDown": "local e = extensions.vehicleSize if e then e.onKey(PLAYER, 'bigger') end", "title": "Vehicle Size: bigger", "desc": "Make your vehicle one step bigger. It is rebuilt and repaired."},
+  "vehicleSize_smaller": {"cat": "gameplay", "order": 921, "ctx": "tlua", "onDown": "local e = extensions.vehicleSize if e then e.onKey(PLAYER, 'smaller') end", "title": "Vehicle Size: smaller", "desc": "Make your vehicle one step smaller. It is rebuilt and repaired."},
+  "vehicleSize_normal": {"cat": "gameplay", "order": 922, "ctx": "tlua", "onDown": "local e = extensions.vehicleSize if e then e.onKey(PLAYER, 'normal') end", "title": "Vehicle Size: normal size", "desc": "Give your vehicle its normal size back. It is rebuilt and repaired."}
+}

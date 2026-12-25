@@ -1,0 +1,4 @@
+{
+  "fillableTrunk_dump": {"cat": "gameplay", "order": 930, "ctx": "tlua", "onDown": "local e = extensions.fillableTrunk if e then e.onKey(PLAYER, 'dump') end", "title": "Fillable Trunk: dump the load", "desc": "Tip everything in the trunk out behind you."},
+  "fillableTrunk_refill": {"cat": "gameplay", "order": 931, "ctx": "tlua", "onDown": "local e = extensions.fillableTrunk if e then e.onKey(PLAYER, 'refill') end", "title": "Fillable Trunk: fill it up again", "desc": "Fill the trunk to where it was before the spill."}
+}

@@ -14,23 +14,32 @@
 --     * drag and lift coefficients are divided by s^2, so the bigger surfaces do not slow the vehicle down.
 --   The net result: the vehicle looks s times bigger and drives like the stock one.
 --
---   The size is stored in the vehicle's config (field "vehicleSizeScale"), so it survives part changes and Ctrl+R,
---   and the game's build cache keeps sized and stock builds apart. Applying a new size respawns (rebuilds and
+--   With the weight set to "heavy", the vehicle also weighs s times as much. Every force in its structure (springs,
+--   dampers, the force it takes to bend or break a part, tyre pressure, brakes) grows by the same factor, which keeps
+--   the motion of each part, and with it the stability of the simulation, exactly as it was. The engine keeps its
+--   power, so a heavy giant accelerates more slowly, and hits s times as hard.
+--
+--   Size and weight are stored in the vehicle's config ("vehicleSizeScale", "vehicleSizeWeight"), so they survive part
+--   changes and Ctrl+R, and the game's build cache keeps sized and stock builds apart. Applying a new size respawns (rebuilds and
 --   repairs) the vehicle in place, then sets it down safely with spawn.safeTeleport.
 --
 -- Controls
---   * The "Vehicle Size" UI app's slider sets Player 1's vehicle (single player).
---   * On a controller, hold D-pad Down to open the Mod Menu (sharedModMenu.lua), pick "Size", and use Left / Right.
+--   * The "Vehicle Size" UI app sets Player 1's vehicle.
+--   * The Mod Menu (sharedModMenu.lua): hold D-pad Down on a controller, or press Alt+Shift+M.
+--   * Key actions under Options > Controls > Bindings > Gameplay: bigger, smaller, normal size.
 --
--- Console API (GE Lua):
---   vehicleSize.setSize(2)                 -- Player 1's vehicle
---   vehicleSize.setPlayerSize(1, 0.5)      -- Player 2's vehicle (players are numbered from 0)
---   vehicleSize.getPlayerSize(1)
+-- Console API (GE Lua). Players are numbered from 0; without a player it is Player 1:
+--   vehicleSize.setSize(2)                 vehicleSize.setPlayerSize(1, 0.5)     vehicleSize.getPlayerSize(1)
+--   vehicleSize.setWeight("heavy", 0)      -- or "stock"
+--   vehicleSize.setKeep(true, 0)           -- new vehicles of this player get the same size
+--   vehicleSize.resizeAll(0)               -- every vehicle on the map gets this player's size
 
 local M = {}
 
 local logTag = "vehicleSize"
 local CONFIG_KEY = "vehicleSizeScale"
+local WEIGHT_KEY = "vehicleSizeWeight"  -- "heavy", or not set
+local SETTINGS_FILE = "settings/vehicleSize.json"
 local MIN_SIZE = 0.5
 local MAX_SIZE = 5
 local STEPS = {0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5}
@@ -38,9 +47,13 @@ local PRESETS = {0.5, 1, 2, 3, 5}
 local MENU_APPLY_DELAY = 0.9   -- s after the last Left / Right press before the vehicle is rebuilt
 local PLACE_DELAY = 0.15       -- s after the rebuilt vehicle spawns before it is set down on the ground
 local REBUILD_TIMEOUT = 15     -- s, give up waiting for a rebuild after this
+local KEEP_DELAY = 0.4         -- s after a new vehicle spawns before it gets the kept size
 
 local DEFAULT_BEAM_SPRING = 4300000 -- jbeam/loader.lua defaults, used when a vehicle does not set its own
 local DEFAULT_BEAM_DAMP = 580
+local DEFAULT_BEAM_DEFORM = 220000
+local DEFAULT_NODE_WEIGHT = 25
+local UNBREAKABLE = 1e30            -- strengths beyond this stand for "never breaks"
 local DEFAULT_TRI_DRAG = 100
 local DEFAULT_TRI_LIFT = 100
 local DEFAULT_WHEEL_DRAG = 100
@@ -48,6 +61,9 @@ local DEFAULT_WHEEL_SKIN_DRAG = 10
 
 local pending = {}       -- [player] = {vid, value, timer}: menu changes waiting to be applied
 local rebuilding = {}    -- [vid] = {player, value, age, placeTimer}
+local queue = {}         -- vehicles waiting for "resize all": {vid, value, weight, player}, one rebuild at a time
+local fresh = {}         -- [vid] = seconds until a newly spawned vehicle is checked for the kept size
+local kept = {}          -- [player] = {keep = bool, size, weight}: what this player chose last
 
 ----------------------------------------------------------------------------------------------------------------------
 -- scaling the JBeam data
@@ -79,6 +95,8 @@ local function scaleStiffness(t, k)
         t[key] = val * k.velocity
       elseif endsWith(lk, "dampcutoffhz") then
         t[key] = val * k.frequency
+      elseif k.mass ~= 1 and (endsWith(lk, "deform") or endsWith(lk, "strength") or lk == "maxstress") then
+        if val < UNBREAKABLE then t[key] = val * k.mass end
       elseif lk == "precompressionrange" then
         t[key] = val * k.length
       end
@@ -114,14 +132,26 @@ end
 local WHEEL_SECTIONS = {"wheels", "monoHubWheels", "hubWheelsTSV", "hubWheelsTSI", "hubWheels", "pressureWheels", "rotators"}
 local WHEEL_LENGTHS = {"radius", "hubRadius", "tireWidth", "hubWidth", "wheelOffset", "hubcapOffset", "hubcapWidth", "hubcapRadius"}
 
+-- node weights as wheels and the options name them
+local WEIGHTS = {"nodeWeight", "hubNodeWeight", "hubWeight", "tireWeight"}
+local function scaleWeights(t, mass)
+  if mass == 1 then return end
+  for _, key in ipairs(WEIGHTS) do
+    if type(t[key]) == "number" then t[key] = t[key] * mass end
+  end
+end
+
 local function scaleWheel(wheel, s, k)
   for _, key in ipairs(WHEEL_LENGTHS) do
     if type(wheel[key]) == "number" then wheel[key] = wheel[key] * s end
   end
   scaleStiffness(wheel, k)
+  scaleWeights(wheel, k.mass)
+  -- the tyre loses grip per newton of load; the load has grown
+  if type(wheel.loadSensitivitySlope) == "number" then wheel.loadSensitivitySlope = wheel.loadSensitivitySlope / k.mass end
   if type(wheel.pressurePSI) == "number" then wheel.pressurePSI = wheel.pressurePSI * k.pressure end
-  if type(wheel.brakeTorque) == "number" then wheel.brakeTorque = wheel.brakeTorque * s end
-  if type(wheel.parkingTorque) == "number" then wheel.parkingTorque = wheel.parkingTorque * s end
+  if type(wheel.brakeTorque) == "number" then wheel.brakeTorque = wheel.brakeTorque * s * k.mass end
+  if type(wheel.parkingTorque) == "number" then wheel.parkingTorque = wheel.parkingTorque * s * k.mass end
   wheel.dragCoef = (tonumber(wheel.dragCoef) or DEFAULT_WHEEL_DRAG) * k.aero
   wheel.skinDragCoef = (tonumber(wheel.skinDragCoef) or DEFAULT_WHEEL_SKIN_DRAG) * k.aero
 end
@@ -171,14 +201,17 @@ local function scaleProp(prop, s)
   end
 end
 
-local function scaleVehicle(vehicle, s)
+-- mass: how many times the stock weight, 1 if left out
+local function scaleVehicle(vehicle, s, mass)
+  mass = mass or 1
   local k = {
+    mass = mass,
     length = s,
-    spring = 1 / s,
-    damp = 1 / math.sqrt(s),
+    spring = mass / s,
+    damp = mass / math.sqrt(s),
     velocity = math.sqrt(s),
     frequency = 1 / math.sqrt(s),
-    pressure = 1 / (s * s),
+    pressure = mass / (s * s),
     aero = 1 / (s * s),
   }
 
@@ -187,17 +220,30 @@ local function scaleVehicle(vehicle, s)
   scaleStiffness(vehicle.options, k)
   if vehicle.options.beamSpring == nil then vehicle.options.beamSpring = DEFAULT_BEAM_SPRING * k.spring end
   if vehicle.options.beamDamp == nil then vehicle.options.beamDamp = DEFAULT_BEAM_DAMP * k.damp end
+  scaleWeights(vehicle.options, mass)
+  if mass ~= 1 then
+    if vehicle.options.beamDeform == nil then vehicle.options.beamDeform = DEFAULT_BEAM_DEFORM * mass end
+    if vehicle.options.nodeWeight == nil then vehicle.options.nodeWeight = DEFAULT_NODE_WEIGHT * mass end
+  end
 
   for _, node in pairs(vehicle.nodes or {}) do
     if type(node) == "table" then
       if node.pos then node.pos = scaledVec(node.pos, s) end
-      if type(node.couplerRadius) == "number" then node.couplerRadius = node.couplerRadius * s end
+      for _, key in ipairs({"couplerRadius", "couplerStartRadius", "couplerLockRadius"}) do
+        if type(node[key]) == "number" then node[key] = node[key] * s end
+      end
+      scaleWeights(node, mass)
+      if type(node.couplerStrength) == "number" and node.couplerStrength < UNBREAKABLE then node.couplerStrength = node.couplerStrength * mass end
     end
   end
 
   for _, section in ipairs({"beams", "hydros"}) do
     for _, beam in pairs(vehicle[section] or {}) do
-      if type(beam) == "table" then scaleStiffness(beam, k) end
+      if type(beam) == "table" then
+        scaleStiffness(beam, k)
+        -- air springs push with pressure times surface
+        if mass ~= 1 and type(beam.surface) == "number" then beam.surface = beam.surface * mass end
+      end
     end
   end
 
@@ -211,10 +257,10 @@ local function scaleVehicle(vehicle, s)
   -- torsion bars resist twisting: the twisting moment grows with the lever arm (s), so keep the angle the same
   for _, bar in pairs(vehicle.torsionbars or {}) do
     if type(bar) == "table" then
-      if type(bar.spring) == "number" then bar.spring = bar.spring * s end
-      if type(bar.damp) == "number" then bar.damp = bar.damp * s * math.sqrt(s) end
-      if type(bar.deform) == "number" then bar.deform = bar.deform * s end
-      if type(bar.strength) == "number" then bar.strength = bar.strength * s end
+      if type(bar.spring) == "number" then bar.spring = bar.spring * s * mass end
+      if type(bar.damp) == "number" then bar.damp = bar.damp * s * math.sqrt(s) * mass end
+      if type(bar.deform) == "number" then bar.deform = bar.deform * s * mass end
+      if type(bar.strength) == "number" then bar.strength = bar.strength * s * mass end
     end
   end
 
@@ -265,7 +311,7 @@ local function onJbeamLoadingPhase1(loadingProgress, objID, vehicle, unifyJourna
   local s = type(vehicleConfig) == "table" and tonumber(vehicleConfig[CONFIG_KEY])
   if not s or math.abs(s - 1) < 0.001 or type(vehicle) ~= "table" then return end
   s = math.max(MIN_SIZE, math.min(MAX_SIZE, s))
-  local ok, err = pcall(scaleVehicle, vehicle, s)
+  local ok, err = pcall(scaleVehicle, vehicle, s, vehicleConfig[WEIGHT_KEY] == "heavy" and s or 1)
   if ok then
     log("I", logTag, string.format("Built vehicle %s at %.2fx size", tostring(objID), s))
   else
@@ -313,6 +359,36 @@ local function vehicleSize(vid)
   return sanitize(config and config[CONFIG_KEY] or 1)
 end
 
+local function vehicleWeight(vid)
+  local config = vid and vehicleConfigOf(vid)
+  return config and config[WEIGHT_KEY] == "heavy" and "heavy" or "stock"
+end
+
+local function keptOf(player)
+  local k = kept[player]
+  if not k then
+    k = {keep = false, size = 1, weight = "stock"}
+    kept[player] = k
+  end
+  return k
+end
+
+local function save()
+  local players = {}
+  for p, k in pairs(kept) do players[tostring(p)] = k end
+  pcall(jsonWriteFile, SETTINGS_FILE, {players = players}, true)
+end
+
+local function load()
+  local ok, data = pcall(jsonReadFile, SETTINGS_FILE)
+  for key, value in pairs(ok and type(data) == "table" and type(data.players) == "table" and data.players or {}) do
+    local p = tonumber(key)
+    if p and type(value) == "table" then
+      kept[sanitizePlayer(p)] = {keep = value.keep == true, size = sanitize(value.size), weight = value.weight == "heavy" and "heavy" or "stock"}
+    end
+  end
+end
+
 -- why a vehicle cannot be resized, or nil if it can
 local function cannotResize(vid)
   if not vid then return "No vehicle" end
@@ -327,12 +403,16 @@ end
 local function sendState()
   local vid = playerVehicleId(0)
   local p = pending[0]
+  local k = keptOf(0)
   guihooks.trigger("VehicleSizeState", {
     size = (p and p.vid == vid) and p.value or vehicleSize(vid),
     min = MIN_SIZE,
     max = MAX_SIZE,
     hasVehicle = vid ~= nil,
     busy = vid ~= nil and rebuilding[vid] ~= nil,
+    weight = k.weight,
+    keep = k.keep,
+    waiting = #queue,
     reason = cannotResize(vid),
   })
 end
@@ -342,16 +422,17 @@ local function notify(player, text)
   if menu and menu.showMessage then menu.showMessage(player, text) end
 end
 
--- rebuilds the vehicle at the given size; returns true if a rebuild was started (or nothing needed doing)
-local function applySize(vid, value, player)
+-- rebuilds the vehicle at the given size and weight ("stock" / "heavy"); returns true if a rebuild was started (or nothing needed doing)
+local function applySize(vid, value, player, weight)
   value = sanitize(value)
+  if value == 1 then weight = "stock" else weight = weight or vehicleWeight(vid) end
   player = sanitizePlayer(player)
   local reason = cannotResize(vid)
   if reason then
     notify(player, reason)
     return false, reason
   end
-  if math.abs(vehicleSize(vid) - value) < 0.001 then return true end
+  if math.abs(vehicleSize(vid) - value) < 0.001 and vehicleWeight(vid) == weight then return true end
 
   local veh = getObjectByID(vid)
   local config = deepcopy(vehicleConfigOf(vid))
@@ -360,6 +441,7 @@ local function applySize(vid, value, player)
   else
     config[CONFIG_KEY] = value
   end
+  config[WEIGHT_KEY] = weight == "heavy" and "heavy" or nil
 
   -- a respawn re-seats player 0 by default: keep the right player in their vehicle (see core/vehicle/partmgmt.lua)
   if be:getPlayerVehicleID(player) == vid then
@@ -374,10 +456,18 @@ local function applySize(vid, value, player)
   return true
 end
 
+-- the size and weight a player picked are what "keep" gives to their next vehicles
+local function remember(player, value, weight)
+  local k = keptOf(player)
+  k.size, k.weight = sanitize(value), weight or k.weight
+  save()
+end
+
 local function setPlayerSize(player, value)
   player = sanitizePlayer(player)
   pending[player] = nil
-  return applySize(playerVehicleId(player), value, player)
+  remember(player, value)
+  return applySize(playerVehicleId(player), value, player, keptOf(player).weight)
 end
 
 local function setSize(value)
@@ -405,6 +495,7 @@ local function queueSize(player, value)
   local vid = playerVehicleId(player)
   if not vid then return end
   pending[player] = {vid = vid, value = sanitize(value), timer = MENU_APPLY_DELAY}
+  remember(player, value)
   if player == 0 then sendState() end
 end
 
@@ -436,33 +527,105 @@ local function nextPreset(player)
   queueSize(player, PRESETS[1])
 end
 
+local function setWeight(weight, player)
+  player = sanitizePlayer(player)
+  weight = weight == "heavy" and "heavy" or "stock"
+  local value = getPlayerSize(player)
+  remember(player, value, weight)
+  if value ~= 1 then queueSize(player, value) end
+  if player == 0 then sendState() end
+end
+
+local function setKeep(on, player)
+  player = sanitizePlayer(player)
+  local k = keptOf(player)
+  k.keep = on == true
+  -- "keep" means what is driven now, whoever sized it
+  k.size = getPlayerSize(player)
+  save()
+  if player == 0 then sendState() end
+end
+
+-- Gives every vehicle on the map the size of this player's. They are rebuilt one after the other.
+local function resizeAll(player, value)
+  player = sanitizePlayer(player)
+  value = sanitize(value or getPlayerSize(player))
+  local weight = keptOf(player).weight
+  if type(getAllVehicles) ~= "function" then return 0 end
+  table.clear(queue)
+  for _, veh in ipairs(getAllVehicles()) do
+    local vid = veh:getID()
+    if not cannotResize(vid) and (vehicleSize(vid) ~= value or value ~= 1 and vehicleWeight(vid) ~= weight) then
+      queue[#queue + 1] = {vid = vid, value = value, weight = weight}
+    end
+  end
+  notify(player, #queue > 0 and string.format("Resizing %d vehicles to %sx", #queue, formatSize(value)) or "Every vehicle has this size already")
+  sendState()
+  return #queue
+end
+
+-- who sits in a vehicle; Player 1 is only the fallback for messages
+local function driverOf(vid)
+  for player = 0, 7 do
+    if playerVehicleId(player) == vid then return player end
+  end
+  return 0
+end
+
+local function onKey(player, what)
+  player = sanitizePlayer(player)
+  local reason = cannotResize(playerVehicleId(player))
+  if reason then return notify(player, reason) end
+  if what == "bigger" then stepSize(player, 1)
+  elseif what == "smaller" then stepSize(player, -1)
+  else queueSize(player, 1) end
+  notify(player, "Size: " .. formatSize(getPlayerSize(player)) .. "x")
+end
+
 ----------------------------------------------------------------------------------------------------------------------
--- Mod Menu row
+-- Mod Menu
 ----------------------------------------------------------------------------------------------------------------------
+
+local WEIGHTS_MENU = {{"stock", "Like stock"}, {"heavy", "Grows with size"}}
+
+local function menuPage(player)
+  local value, k = getPlayerSize(player), keptOf(player)
+  return {
+    {id = "value", label = "Size", number = value, min = MIN_SIZE, max = MAX_SIZE, format = "%.2fx",
+     value = "< " .. formatSize(value) .. "x >", hint = "A: next preset. The vehicle is rebuilt and repaired",
+     repeatable = false, onSet = queueSize, onLeft = function(p) stepSize(p, -1) end, onRight = function(p) stepSize(p, 1) end, onSelect = nextPreset},
+    {id = "weight", label = "Weight", options = WEIGHTS_MENU, current = k.weight, onSet = function(p, v) setWeight(v, p) end,
+     hint = "Heavy giants hit harder, but accelerate slower"},
+    {id = "keep", label = "New vehicles too", toggle = k.keep, onSet = function(p, on) setKeep(on, p) end,
+     hint = "Every vehicle you spawn gets this size"},
+    {id = "reset", label = "Back to normal size", onSelect = function(p) queueSize(p, 1) end},
+    {id = "all", label = "Resize every vehicle", onSelect = function(p) resizeAll(p) end,
+     hint = "All vehicles on the map, one after the other"},
+  }
+end
 
 local function onSharedModMenuItems(items, player)
   local vid = playerVehicleId(player)
   local reason = cannotResize(vid)
   local value = getPlayerSize(player)
-  local hint = "Left/Right: change    A: next preset"
-  if reason then
-    hint = reason
-  elseif vid and rebuilding[vid] then
+  local hint = "Left/Right: change (rebuilds and repairs)"
+  if vid and rebuilding[vid] then
     hint = "Rebuilding your vehicle..."
   elseif pending[player] and pending[player].vid == vid then
-    hint = "Applies when you stop pressing (rebuilds and repairs)"
+    hint = "Applies when you stop pressing"
   end
   table.insert(items, {
     id = "vehicleSize",
     order = 20,
     label = "Size",
+    title = "Vehicle Size",
     value = "< " .. formatSize(value) .. "x >",
     fraction = (value - MIN_SIZE) / (MAX_SIZE - MIN_SIZE),
     hint = hint,
-    repeatable = false,
-    onLeft = function(p) if not cannotResize(playerVehicleId(p)) then stepSize(p, -1) end end,
-    onRight = function(p) if not cannotResize(playerVehicleId(p)) then stepSize(p, 1) end end,
-    onSelect = function(p) if not cannotResize(playerVehicleId(p)) then nextPreset(p) end end,
+    disabled = reason,
+    onLeft = function(p) stepSize(p, -1) end,
+    onRight = function(p) stepSize(p, 1) end,
+    page = menuPage,
   })
 end
 
@@ -486,8 +649,25 @@ local function onUpdate(dtReal)
     p.timer = p.timer - dtReal
     if p.timer <= 0 then
       pending[player] = nil
-      if playerVehicleId(player) == p.vid then applySize(p.vid, p.value, player) end
+      if playerVehicleId(player) == p.vid then applySize(p.vid, p.value, player, keptOf(player).weight) end
     end
+  end
+  for vid, timer in pairs(fresh) do
+    timer = timer - dtReal
+    fresh[vid] = timer > 0 and timer or nil
+    if timer <= 0 and not rebuilding[vid] then
+      local player = driverOf(vid)
+      local k = keptOf(player)
+      local config = vehicleConfigOf(vid)
+      -- a vehicle that already has a size of its own keeps it
+      if k.keep and k.size ~= 1 and playerVehicleId(player) == vid and config and config[CONFIG_KEY] == nil and not cannotResize(vid) then
+        applySize(vid, k.size, player, k.weight)
+      end
+    end
+  end
+  if queue[1] and next(rebuilding) == nil then
+    local job = table.remove(queue, 1)
+    if getObjectByID(job.vid) then applySize(job.vid, job.value, driverOf(job.vid), job.weight) end
   end
   for vid, r in pairs(rebuilding) do
     r.age = r.age + dtReal
@@ -496,7 +676,7 @@ local function onUpdate(dtReal)
       if r.placeTimer <= 0 then
         rebuilding[vid] = nil
         placeOnGround(vid)
-        notify(r.player, "Size: " .. formatSize(r.value) .. "x")
+        if playerVehicleId(r.player) == vid then notify(r.player, "Size: " .. formatSize(r.value) .. "x") end
         sendState()
       end
     elseif r.age > REBUILD_TIMEOUT then
@@ -508,7 +688,7 @@ end
 
 local function onVehicleSpawned(vid)
   local r = rebuilding[vid]
-  if r then r.placeTimer = PLACE_DELAY end
+  if r then r.placeTimer = PLACE_DELAY else fresh[vid] = KEEP_DELAY end
   if vid == playerVehicleId(0) then sendState() end
 end
 
@@ -517,13 +697,21 @@ local function onVehicleSwitched(oldId, newId, player)
 end
 
 local function onVehicleDestroyed(vid)
-  rebuilding[vid] = nil
+  rebuilding[vid], fresh[vid] = nil, nil
   for player, p in pairs(pending) do
     if p.vid == vid then pending[player] = nil end
   end
 end
 
+local function onClientEndMission()
+  table.clear(queue)
+  table.clear(pending)
+  table.clear(rebuilding)
+  table.clear(fresh)
+end
+
 local function onExtensionLoaded()
+  load()
   log("I", logTag, "Vehicle Size loaded")
 end
 
@@ -534,6 +722,10 @@ M.setPlayerSize = setPlayerSize
 M.getPlayerSize = getPlayerSize
 M.stepSize = stepSize
 M.nextPreset = nextPreset
+M.setWeight = setWeight
+M.setKeep = setKeep
+M.resizeAll = resizeAll
+M.onKey = onKey
 M.requestState = requestState
 M.scaleVehicle = scaleVehicle -- exposed for testing
 M.onJbeamLoadingPhase1 = onJbeamLoadingPhase1
@@ -542,6 +734,7 @@ M.onUpdate = onUpdate
 M.onVehicleSpawned = onVehicleSpawned
 M.onVehicleSwitched = onVehicleSwitched
 M.onVehicleDestroyed = onVehicleDestroyed
+M.onClientEndMission = onClientEndMission
 M.onExtensionLoaded = onExtensionLoaded
 
 return M

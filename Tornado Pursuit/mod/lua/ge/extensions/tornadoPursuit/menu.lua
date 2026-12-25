@@ -1,5 +1,6 @@
 local M = {}
 local cfg = require('ge/extensions/tornadoPursuit/config')
+local escape = require('ge/extensions/tornadoPursuit/escape')
 local im = ui_imgui
 local shown, screen = nil, 'spawn'
 local root = '/root/tornadoPursuit/mods/'
@@ -43,14 +44,34 @@ local function toggle(mod, s, key, label)
   if im.Checkbox(label, ptr) then mod.edit(key, ptr[0]) end
 end
 
+local unitChoices = {{'auto','Like the game'},{'metric','km, km/h'},{'imperial','miles, mph'}}
+
 local function graphics(mod, s)
   combo(mod,s,'quality','Storm quality',{{'high','High'},{'balanced','Balanced'},{'low','Low'}})
+  im.TextWrapped('Lower storm quality reduces particle emitters and flying debris, which helps in split-screen.')
   slider(mod,s,'debris','Flying debris',0,1,'%.2f')
+  toggle(mod,s,'lightning','Lightning and thunder (bright flashes)')
   im.Separator()
-  im.TextWrapped('Lower storm quality reduces particle emitters and flying debris for split-screen.')
+  slider(mod,s,'roarVolume','Tornado and thunder volume',0,1,'%.2f')
+  combo(mod,s,'siren','Warning siren',{{'shared','Shared'},{'positional','Fixed warning source'},{'off','Off'}})
+  slider(mod,s,'sirenVolume','Siren volume',0,1,'%.2f')
+  im.Separator()
+  toggle(mod,s,'hud','Show distance, direction and wind on screen')
+  combo(mod,s,'units','Units',unitChoices)
+  if escape.best() > 0 then
+    im.Text('Longest escape: '..escape.clock(escape.best()))
+    im.SameLine()
+    if im.Button('Forget it') then escape.resetBest() end
+  end
 end
 
 local function spawnForm(mod,s,storms)
+  im.Text('One tornado now, with the settings below:')
+  for i = 2, #cfg.presets do
+    if i > 2 then im.SameLine() end
+    if im.Button(cfg.presets[i]) and mod.quick(cfg.presets[i]) > 0 then M.close() end
+  end
+  im.Separator()
   if im.BeginCombo('Strength preset', s.preset) then
     for _, name in ipairs(cfg.presets) do
       if im.Selectable1(name, name == s.preset) then mod.selectPreset(name) end
@@ -89,11 +110,10 @@ local function spawnForm(mod,s,storms)
       im.Text(enabled and 'Destructible World enabled' or 'Destructible World disabled')
       if im.Button('Repair map objects') then world.resetWorld() end
     end
-    combo(mod,s,'siren','Warning siren',{{'shared','Shared'},{'positional','Fixed warning source'},{'off','Off'}})
-    slider(mod,s,'sirenVolume','Warning volume',0,1,'%.2f')
-    slider(mod,s,'roarVolume','Vortex roar volume',0,1,'%.2f')
     if im.Button('Place breakable props in East Coast USA') then mod.demo() end
   end
+  local season = im.BoolPtr(mod.isSeason())
+  if im.Checkbox('Storm season: a new storm after each one ends', season) then mod.setSeason(season[0]) end
   im.Separator()
   if im.Button('Spawn') and mod.spawn() > 0 then M.close() end
   im.SameLine()
@@ -108,13 +128,48 @@ function M.draw(mod, settings, storms)
   if im.Begin('Tornado Pursuit', shown, im.WindowFlags_AlwaysAutoResize) then
     if im.Button('Spawn controls') then screen = 'spawn' end
     im.SameLine()
-    if im.Button('Graphics') then screen = 'graphics' end
+    if im.Button('Graphics, sound and display') then screen = 'graphics' end
     im.Separator()
     im.PushItemWidth(220)
     if screen == 'graphics' then graphics(mod,settings) else spawnForm(mod,settings,storms) end
     im.PopItemWidth()
   end
   im.End()
+end
+
+-- The page of this mod in the shared Mod Menu.
+function M.menuRow(mod, s, storms)
+  local function edit(key) return function(_, value) mod.edit(key, value) end end
+  local presets = {}
+  for i, name in ipairs(cfg.presets) do presets[i] = {name, name} end
+  return {
+    id='tornadoPursuit', order=50, label='Tornado', title='Tornado Pursuit',
+    value=#storms > 0 and #storms..' active >' or '>', hint='Spawn and set up storms',
+    page=function()
+      local rows = {
+        {id='spawn', label='Spawn', disabled=#storms >= 4 and 'Four storms are active already' or nil, closeAfterSelect=true,
+          onSelect=function() return mod.spawn() > 0 end, hint='A: start the storm set up below'},
+        {id='preset', label='Strength', options=presets, current=s.preset, onSet=function(_, name) mod.selectPreset(name) end,
+          hint='EF0 is weak, EF5 flattens most things'},
+        {id='count', label='How many', number=s.count, min=1, max=4, step=1, format='%.0f', onSet=edit('count')},
+        {id='motion', label='Movement', options=cfg.movements, current=s.motion, onSet=edit('motion')},
+        {id='placement', label='Where', options={{'beside','Beside you'},{'distance','At a distance'}}, current=s.placement, onSet=edit('placement'),
+          hint='The distance is in the settings window'},
+        {id='season', label='Storm season', toggle=mod.isSeason(), onSet=function(_, on) mod.setSeason(on) end,
+          hint='A new storm some time after each one ends'},
+        {id='wrap', label='Rain-wrapped', toggle=s.wrap, onSet=edit('wrap'), hint='Hidden behind rain until it is close'},
+        {id='hud', label='Storm info on screen', toggle=s.hud, onSet=edit('hud')},
+        {id='lightning', label='Lightning', toggle=s.lightning, onSet=edit('lightning'), hint='Bright flashes and thunder'},
+        {id='quality', label='Storm quality', options={{'high','High'},{'balanced','Balanced'},{'low','Low'}}, current=s.quality, onSet=edit('quality'),
+          hint='Lower it if storms cost you frames'},
+        {id='window', label='All settings', onSelect=function() M.open('spawn') end, closeAfterSelect=true, hint='Opens the window, for a mouse'},
+      }
+      if #storms > 0 then
+        table.insert(rows, 2, {id='clear', label='Clear all storms', onSelect=function() mod.despawn() end, closeAfterSelect=true})
+      end
+      return rows
+    end,
+  }
 end
 
 function M.registerRadial(mod, settings, available)

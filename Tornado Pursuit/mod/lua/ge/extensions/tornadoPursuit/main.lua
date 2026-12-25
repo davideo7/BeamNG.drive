@@ -5,6 +5,8 @@ local chase = require('ge/extensions/tornadoPursuit/chase')
 local visuals = require('ge/extensions/tornadoPursuit/visuals')
 local debris = require('ge/extensions/tornadoPursuit/debris')
 local audio = require('ge/extensions/tornadoPursuit/audio')
+local lightning = require('ge/extensions/tornadoPursuit/lightning')
+local escape = require('ge/extensions/tornadoPursuit/escape')
 local ui = require('ge/extensions/tornadoPursuit/menu')
 local field = require('common/tornadoPursuitWindField')
 local WORLD_WIND_INTERVAL = .35
@@ -16,6 +18,8 @@ local nextId, windTimer, hudTimer, saveTimer = 0, 0, 0, nil
 local cap = 4
 local worldElapsed, windFields = 0, {}
 local worldWindActive = false
+local season, seasonWait = false, 0   -- storm after storm, until it is switched off or the level ends
+local seasonPause = {40, 140}         -- s between two of them
 
 local function notify(text, seconds)
   ui_message(text, seconds or 4, 'tornadoPursuit')
@@ -37,6 +41,23 @@ function M.selectPreset(name)
   settings = cfg.sanitize(settings)
   saveTimer = .55
 end
+
+function M.getSettings() return settings end
+
+-- One tornado of this strength at once, with everything else as it is set.
+function M.quick(name)
+  M.selectPreset(name)
+  return M.spawn({count=1})
+end
+
+local function seasonDelay() return seasonPause[1]+math.random()*(seasonPause[2]-seasonPause[1]) end
+
+function M.setSeason(on)
+  if on == season or not available then return end
+  season, seasonWait = on, 0
+  notify(on and 'Storm season | A new storm forms some time after the last one is gone' or 'Storm season is over')
+end
+function M.isSeason() return season end
 
 local function clearVehicleWind(vehicle)
   vehicle:queueLuaCommand('if tornadoPursuitWind then tornadoPursuitWind.setField(nil) end')
@@ -172,7 +193,10 @@ function M.despawn(quiet)
   visuals.weather(storms, 0)
   debris.clear()
   audio.clear()
+  lightning.clear()
+  escape.clear()
   clearWind()
+  seasonWait = seasonDelay()
   if not quiet then notify('Tornado Pursuit | All storms cleared') end
 end
 
@@ -188,7 +212,8 @@ function M.openPanel(which) if available then ui.open(which or 'spawn') end end
 function M.togglePanel() if available then ui.toggle('spawn') end end
 
 function M.hold(player, value)
-  if not available then return end
+  -- The Mod Menu opens with the same button and has a page for this mod.
+  if not available or rawget(_G, 'sharedModMenu') then return end
   if value > 0 then held[player] = 0 else held[player] = nil end
 end
 
@@ -204,8 +229,18 @@ local function onUpdate(dtReal, dtSim)
     if saveTimer <= 0 then store() end
   end
   ui.draw(M, settings, storms)
-  if #storms == 0 then return end
   local dt = math.min(dtSim or dtReal, .1)
+  if #storms == 0 then
+    if season then
+      seasonWait = seasonWait-dt
+      if seasonWait <= 0 then
+        seasonWait = seasonDelay()
+        -- a storm without an end would be the last one of the season
+        if #chase.players() > 0 then M.spawn(settings.duration == 0 and {duration=240} or nil) end
+      end
+    end
+    return
+  end
   local players = chase.players()
   local landed, expired = 0, 0
   for i = #storms, 1, -1 do
@@ -223,13 +258,20 @@ local function onUpdate(dtReal, dtSim)
     end
   end
   if landed > 0 then notify(landed == 1 and 'Tornado on the ground' or 'Multiple tornadoes on the ground') end
-  if #storms == 0 and expired > 0 then M.despawn(true); return end
+  if #storms == 0 and expired > 0 then
+    escape.survived(notify)
+    M.despawn(true)
+    return
+  end
   visuals.weather(storms, dt)
   audio.update(storms, players, settings, dtReal)
+  lightning.update(storms, players, settings, dt)
   windTimer = windTimer - dt
   if windTimer <= 0 then windTimer = .05; pushWind() end
   debris.update(storms, players, dt, settings.debris, settings.quality, windFields)
   pushWorldWind(dt)
+  escape.update(storms, players, windFields, dt, cfg.imperial(settings), notify)
+  if settings.hud then escape.draw() end
   hudTimer = hudTimer - dt
   if hudTimer <= 0 then
     hudTimer = 1
@@ -259,11 +301,16 @@ function M.getStatus()
 end
 
 function M.onRegisterQuickAccessMenus() ui.registerRadial(M, function() return settings end, available) end
+function M.onSharedModMenuItems(items, player)
+  if available then items[#items+1] = ui.menuRow(M, settings, storms) end
+end
 function M.onExtensionLoaded()
   settings = cfg.sanitize(jsonReadFile(path))
+  escape.load()
   M.onRegisterQuickAccessMenus()
 end
 function M.onClientEndMission()
+  season = false
   M.despawn(true)
   visuals.endLevel()
   debris.endLevel()
