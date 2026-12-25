@@ -30,6 +30,8 @@ local function spawnClone(shape, pos, X, Y, Z, scale)
     return nil
   end
   pcall(function() scenetree.MissionCleanup:addObject(o) end)
+  local id = getObjId(o)
+  if id then DW.known[id] = false end
   return o
 end
 
@@ -197,6 +199,8 @@ local function dropPiece(rec, dir, speed, push)
   -- A short timber panel can tear free in the wind. Vehicle strikes tip it at its posts.
   if rec.material == construction.timber and rec.breakSource == 'wind' and fp.maxDim <= 5 then behavior = 'fling' end
   if behavior == 'fling' and fp.maxDim > 5 and not rec.whole then behavior = 'topple' end
+  -- What lost its support falls to wherever the ground is now.
+  if rec.dropped then behavior = max(h, fp.maxDim) <= 14 and 'fling' or 'crumble' end
   -- A long, thin footprint can only fall across its long side. A pole pivots on its
   -- post, and a pole with a long arm rolls so that the arm ends up on the ground.
   local long, short = fp.a, fp.b
@@ -323,8 +327,8 @@ local function startDebris(rec, dir, speed, push)
   if site and site.detail > 0 then loadDebrisMaterials() end
   if rec.material ~= construction.glass then
     local crumbles = rec.cat.behavior == 'crumble' and rec.cat.id ~= 'rock'
-    local parts = site and attempt('parts', site)
-    if site and not parts and crumbles then
+    local parts = site and not rec.dropped and attempt('parts', site)
+    if site and not parts and crumbles and not (rec.dropped and max(site.h, rec.fp.maxDim) <= 14) then
       loadDebrisMaterials()
       parts = attempt('shell', site)
       attempt('collapse', site, not parts)

@@ -271,6 +271,8 @@ local streetPostContact, processVehicles, processPending, cleanupPairs, forgetNe
 do
 -- Does this ray hit belong to the record? Every tree reports the same forest object.
 local function ownsHit(vs, rec, hit, id)
+  -- Driving over a bridge or landing on a roof is no crash into it. Its sides are walls.
+  if rec.floor and hit.norm.z > .6 then return false end
   if rec.kind == 'static' then return id == rec.id end
   if not DW.forestObj or id ~= getObjId(DW.forestObj) then return false end
   if not hit.pt then return true end
@@ -651,7 +653,7 @@ end
 
 local function handleCandidate(vs, rec, dt)
   -- Infinite strength: nothing a vehicle does can matter, so do not spend rays on it.
-  if rec.broken or rec.unbreakable or rec.wholeBuilding or health(rec) == INF then return end
+  if rec.broken or rec.unbreakable or health(rec) == INF then return end
   local T = max(settings.lookahead, dt * 2.5)
   local dz = vs.vel.z*T
   if rec.wmax.z < vs.zmin+min(0,dz) or rec.wmin.z > vs.zmax+max(0,dz) then return end
@@ -674,8 +676,9 @@ local function handleCandidate(vs, rec, dt)
 
   local hp, effectiveMass = max(0,health(rec)), vs.mass*vs.factor
   local speed = vs.flatSpeed
-  if rec.kind == 'forest' and rec.flimsy and (rec.cat.id == 'vegetation' or rec.collidable == false) then
-    -- Leaves have no collision mesh worth probing; the crown itself gives way.
+  if rec.collidable == false or rec.kind == 'forest' and rec.flimsy and rec.cat.id == 'vegetation' then
+    -- Leaves have no collision mesh worth probing; the crown itself gives way. So does
+    -- anything else that has none.
     if tEnter <= dt*1.5+.005 and speed >= settings.minImpactSpeed and .5*effectiveMass*speed*speed >= hp then
       breakObject(rec,P(vs.heading),speed,vs.push,vs.id,P(vs.c))
     end
@@ -684,7 +687,7 @@ local function handleCandidate(vs, rec, dt)
   -- Flimsy objects give way to a ray that finds their collision mesh, before the car can
   -- crash into it. So does anything a heavy vehicle would not feel. In a car, even a thin
   -- pole at high speed is a crash first.
-  local share = rec.flimsy and 1 or settings.preBreakFraction*(rec.cat.structure and .08 or .25)*clamp(vs.mass/8000,.15,1)
+  local share = rec.flimsy and 1 or settings.preBreakFraction*((rec.cat.structure or rec.cat.massive) and .08 or .25)*clamp(vs.mass/8000,.15,1)
   local needed = sqrt(2*hp/max(effectiveMass*share,1))
   -- Wheels roll over something as low as a speed bump.
   local low = rec.wmax.z < vs.zmin+.3 and not rec.flimsy
@@ -772,7 +775,7 @@ function processPending(dt)
       end
       if finished and not rec.broken and st.peakLost > 0 and settings.damageAccumulation then
         local material = rec.material
-        if rec.cat.id == 'wall' and material and material.fragment == 'masonryChip' and st.peakLost > 18000 then
+        if (rec.cat.id == 'wall' or rec.cat.massive) and material and material.fragment == 'masonryChip' and st.peakLost > 18000 then
           spawnFragments(rec,st.impactPoint,mul(st.travelDir,-1),st.sn0,2)
         end
         local yield = DW.strength(rec)*(material and material.yield or .035)

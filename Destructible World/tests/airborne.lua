@@ -14,8 +14,8 @@ assert(sweep(-8,v(48,0,-8),8,9)==nil) -- lands after clearing the building
 enter, leave, normal, speed = sweep(-8,v(16,0,0),1,3)
 assert(enter==.25 and normal.x==1 and speed==16)
 assert(world.classify('eca_offroad_dealership_shed.dae',14,7,5).id=='structure')
-assert(world.classify('offroad_roadbed.dae',15,4,1)==nil)
-assert(world.classify('offroad_shed_foundation.dae',14,7,1)==nil)
+assert(world.classify('offroad_roadbed.dae',15,4,1).id=='ground')
+assert(world.classify('offroad_shed_foundation.dae',14,7,1).id=='bridge')
 local function material(name,dx,dy,dz)
   return world.materialFor(assert(world.classify(name,dx,dy,dz)),name)
 end

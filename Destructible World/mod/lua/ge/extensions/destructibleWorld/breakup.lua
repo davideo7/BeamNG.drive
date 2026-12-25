@@ -292,8 +292,8 @@ local function parts(site)
     if vehicle and length > .9 then return halves(site) end
   elseif id == 'wall' then
     if thin < .9 and site.h > .5 and length > .8 and length < 24 then return slabs(site) end
-  elseif id == 'rock' then
-    if length < 5 then return lumps(site) end
+  elseif id == 'rock' or id == 'cliff' then
+    if length < (id == 'rock' and 5 or 14) then return lumps(site) end
   end
 end
 
@@ -304,6 +304,8 @@ local brickNames = { 'brick', 'masonry', 'chimney' }
 
 local function contentsOf(site)
   local name = site.name
+  if site.rec.cat.id == 'cliff' then return 'rubbleHeap', { 'concrete' } end
+  if site.rec.cat.massive and not word(name, { 'wood' }) then return 'rubbleHeap', { 'slab', 'concrete', 'concrete', 'rebar' } end
   if word(name, boardNames) then return 'lumberHeap', { 'plank', 'plank', name:find('red', 1, true) and 'red' or 'plank', 'sheet' } end
   if site.rec.material == construction.masonry or word(name, brickNames) then return 'brickHeap', { 'clump', 'brick', 'clump', 'slab', 'brick' } end
   if word(name, tinNames) then return 'lumberHeap', { 'sheet', 'painted', 'plank', 'sheet' } end
@@ -319,7 +321,8 @@ local function pile(site, stem, height, seconds, delay)
   local small = max(ha, hb) < 3 or min(ha, hb) < 1.6
   local model, tall, reach = small and 1.5 or 4.5, small and .5 or 1, small and 2.1 or 7
   local na, nb = ceil(ha/reach-.01), ceil(hb/reach-.01)
-  while na*nb > 6 do if na > nb then na = na-1 else nb = nb-1 end end
+  local most = max(ha, hb) > 21 and 12 or 6
+  while na*nb > most do if na > nb then na = na-1 else nb = nb-1 end end
   local ea, eb = ha/na, hb/nb
   -- Neighbours overlap a little, which hides the gap between their ragged edges.
   local sa, sb = ea*(na > 1 and 1.15 or 1)/model, eb*(nb > 1 and 1.15 or 1)/model
@@ -366,14 +369,14 @@ local function roof(site, height, seconds, delay)
 end
 
 -- Seconds a building of height h takes to come down: slower than free fall, as the walls resist.
-local function collapseTime(h) return clamp(sqrt(h*.45), .7, 2.6) end
+local function collapseTime(h) return clamp(sqrt(h*.45), .7, 5) end
 
 -- What is left standing in the middle, and the outer walls that fall one after another.
 -- Returns the copies, or nil when the building just goes down in one piece.
 local function shell(site)
   local rec = site.rec
   local fp, h = rec.fp, site.h
-  if site.detail < .2 or not divisible(rec) or min(fp.ha, fp.hb) < .6 or h < 1.6 or h > 14 or fp.maxDim > 32 then return end
+  if site.detail < .2 or rec.cat.massive or not divisible(rec) or min(fp.ha, fp.hb) < .6 or h < 1.6 or h > 14 or fp.maxDim > 32 then return end
   local ta, tb = clamp(.07/fp.ha, .012, .06), clamp(.07/fp.hb, .012, .06)
   local core = part(rec, 0, 1, 0, 1, 0, 1)
   core.behavior = 'crumble'
@@ -408,7 +411,7 @@ local function collapse(site, whole)
   local fp, h = rec.fp, site.h
   local seconds = collapseTime(h)
   local stem, contents = contentsOf(site)
-  local height = clamp(h*.16, .15, 1.1)
+  local height = clamp(h*.16, .15, clamp(fp.maxDim*.05, 1.1, 3))
   if site.detail > 0 and rec.breakSource == 'wind' then site.detail = max(site.detail, .6*(settings.debrisDetail or 1)) end
   pile(site, stem, height, seconds*.85, seconds*.22)
   if not whole then roof(site, height, seconds*.55, seconds*.5) end

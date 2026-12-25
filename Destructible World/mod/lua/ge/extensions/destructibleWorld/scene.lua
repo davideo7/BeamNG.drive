@@ -5,6 +5,7 @@ local abs, min, max, sqrt, floor = math.abs, math.min, math.max, math.sqrt, math
 local INF = math.huge
 local KEEP = 15 -- s that forest records nobody uses are kept
 local CELL = 16 -- spatial grid cell size (m)
+local HUGE = 400 -- m, larger objects are kept in a list instead of thousands of cells
 local WOOD = 8 -- the same for the forest, which is read cell by cell
 local FLIMSY_ENERGY = 20000 -- J, above this even a 'sign' is a gantry that causes a real crash
 local settings, warnOnce = DW.settings, DW.warnOnce
@@ -21,6 +22,11 @@ end
 
 local function gridInsert(rec, minx, miny, maxx, maxy, g)
   g = g or DW.grid
+  if max(maxx-minx, maxy-miny) > HUGE then
+    g.huge = g.huge or {}
+    g.huge[#g.huge+1] = rec
+    return
+  end
   for cx = floor(minx / CELL), floor(maxx / CELL) do
     local col = g[cx]
     if not col then col = {}; g[cx] = col end
@@ -53,6 +59,9 @@ local function gridQuery(minx, miny, maxx, maxy, out, g, x, y, r)
         end
       end
     end
+  end
+  for _, rec in ipairs(g.huge or {}) do
+    if not rec.broken and rec.wmin.x <= maxx and rec.wmax.x >= minx and rec.wmin.y <= maxy and rec.wmax.y >= miny then out[#out+1] = rec end
   end
   return out
 end
@@ -96,25 +105,27 @@ local function infoFor(shape)
       or path:find('/signs_usa/',1,true) and (file == 'sign_stop.dae'
         or file:match('^sign_speedlimit_%d+%.dae$') or file:match('^sign_bend_%a+%.dae$')
         or file:match('^sign_chevron_%a+%.dae$')) and true or false,
+    -- Windows, doors and pillars from the game's kits for house fronts
+    fixture = path:find('/building_architect_modules/',1,true) ~= nil or path:find('/architecture/modular/',1,true) ~= nil,
     lightShell = lightShellName(file) and not (has('concrete') or has('masonry') or has('brick')),
     railTerminal = has('end'),
-    panel = has('panel') or has('facade') or has('roof'),
   }
   shapeInfo[shape] = info
   return info
 end
 
+-- Returns nil and the reason for an object that cannot break.
 local function makeStaticRecord(obj)
   local shape = getFieldStr(obj, 'shapeName')
-  if shape == '' then return nil end
-  local coll = getFieldStr(obj, 'collisionType'):lower()
-  if coll == 'none' then return nil end
+  if shape == '' then return nil, 'no shape' end
+  -- Rubble of this mod, and the storm of Tornado Pursuit
+  if shape:lower():find('art/destructibleworld/',1,true) or shape:lower():find('art/tornadopursuit/',1,true) then return nil, 'part of a mod' end
+  local solid = getFieldStr(obj, 'collisionType'):lower() ~= 'none'
   local hidden = getFieldStr(obj, 'hidden')
-  if hidden == '1' or hidden == 'true' then return nil end
+  if hidden == '1' or hidden == 'true' then return nil, 'invisible' end
   local wmin, wmax = callBox(obj, 'getWorldBox')
-  if not wmin then return nil end
+  if not wmin then return nil, 'no size' end
   local dx, dy, dz = wmax.x - wmin.x, wmax.y - wmin.y, wmax.z - wmin.z
-  if max(dx, dy) > settings.maxObjectSize or dz < 0.15 then return nil end
   -- How far it extends over the ground. A pole that lies on its side is long that way.
   local reach = sqrt(dx*dx+dy*dy)*.5+.1
   -- Turning a fence or wall on the map must not inflate its material volume.
@@ -129,25 +140,30 @@ local function makeStaticRecord(obj)
   local ok, n = pcall(readName, obj)
   if ok and n then name = name .. ' ' .. tostring(n) end
   name = name .. ' ' .. getFieldStr(obj, 'internalName')
-  local cat, energy = classify(name, dx, dy, dz)
-  if not cat then return nil end
+  local cat, energy, guessed = classify(name, dx, dy, dz)
+  if not cat then return nil, energy end
   local id = getObjId(obj)
   local info = infoFor(shape)
   local material = materialFor(cat,info.file)
   local override = settings.categoryOverrides and settings.categoryOverrides[cat.id]
   -- An explicit per-category energy is already the requested final base strength.
   if material and material.stiffness and not (type(override)=='table' and type(override.energy)=='number') then
-    energy = energy*material.stiffness
+    energy = min(energy*material.stiffness, DW.MOST_ENERGY)
   end
+  local flimsy = cat.flimsy and energy <= FLIMSY_ENERGY
   local lightShell = cat.id == 'structure' and max(dx,dy) <= 24 and dz <= 8 and info.lightShell
   return {
     kind = 'static', obj = obj, id = id, key = 's' .. tostring(id), cat = cat, energy = energy,
     shellBaseEnergy = lightShell and max(cat.min, cat.perM3*dx*dy*dz) or nil, material = material,
     streetPost = cat.id == 'sign' and info.streetPost or nil,
     railTerminal = cat.id == 'guardrail' and info.railTerminal,
-    wholeBuilding = cat.id == 'large_structure'
-      or (cat.structure and cat.id ~= 'wall' and dz >= 9 and min(dx,dy) >= 12 and not info.panel),
-    shape = shape, wmin = wmin, wmax = wmax, damage = 0, name = name, flimsy = cat.flimsy and energy <= FLIMSY_ENERGY,
+    -- Something you can drive through only breaks by itself if it is clear what and where
+    -- it is. The rest, such as decoration on a building, comes down with what carries it.
+    fixture = info.fixture,
+    collidable = solid, decor = not solid and (guessed or cat.id == 'glass' or max(dx,dy) > 60 or not (flimsy or cat.trunk or max(dx,dy) < 1.5)) or nil,
+    -- Vehicles drive on it, or land on it after a jump.
+    floor = cat.massive or cat.structure and min(dx,dy) > 12 or nil,
+    shape = shape, wmin = wmin, wmax = wmax, damage = 0, name = name, flimsy = flimsy,
     mx = (wmin.x+wmax.x)*.5, my = (wmin.y+wmax.y)*.5, reach = reach,
   }
 end
@@ -192,17 +208,43 @@ local function ensureFootprint(rec)
   return fp
 end
 
+-- Makes an object breakable. Returns its record, or nil and the reason why it is not.
+local function addStatic(obj)
+  local ok, rec, why = pcall(makeStaticRecord, obj)
+  if not ok then rec, why = nil, 'unreadable' end
+  local id = getObjId(obj)
+  if id then DW.known[id] = rec or false end
+  if not rec then return nil, why end
+  gridInsert(rec, rec.wmin.x, rec.wmin.y, rec.wmax.x, rec.wmax.y, rec.decor and DW.decorGrid or nil)
+  DW.staticCount = DW.staticCount + 1
+  return rec
+end
+
 local function indexStatics()
-  DW.grid = {}
+  DW.grid, DW.decorGrid, DW.known = {}, {}, {}
   DW.staticCount = 0
   shapeInfo = {}
   if not settings.affectStatics then return end
-  local objs = getStaticObjects()
+  for _, obj in ipairs(getStaticObjects()) do addStatic(obj) end
+end
+
+-- Missions bring objects of their own while the level is running, and take them away again.
+local function updateStatics()
+  if not DW.indexed or not settings.affectStatics then return end
+  local objs, present = getStaticObjects(), {}
+  if #objs == 0 then return end
   for _, obj in ipairs(objs) do
-    local ok, rec = pcall(makeStaticRecord, obj)
-    if ok and rec then
-      gridInsert(rec, rec.wmin.x, rec.wmin.y, rec.wmax.x, rec.wmax.y)
-      DW.staticCount = DW.staticCount + 1
+    local id = getObjId(obj)
+    if id then
+      present[id] = true
+      if DW.known[id] == nil then addStatic(obj) end -- false: rubble of this mod, or cannot break
+    end
+  end
+  for id, rec in pairs(DW.known) do
+    if not present[id] then
+      DW.known[id] = nil
+      -- Nothing looks at a broken record any more.
+      if rec and not rec.broken then rec.broken = true; DW.staticCount = DW.staticCount-1 end
     end
   end
 end
@@ -264,7 +306,7 @@ local forestCount, forestLimit = 0, 2000
 local function forgetForestRecords()
   forestCount = 0
   for key,rec in pairs(DW.forestCache) do
-    if rec.damage == 0 and not rec.broken and not rec.unbreakable and DW.simTime-rec.used > KEEP then DW.forestCache[key] = nil
+    if rec.damage == 0 and not rec.broken and not rec.unbreakable and not rec.big and DW.simTime-rec.used > KEEP then DW.forestCache[key] = nil
     else forestCount = forestCount+1 end
   end
   forestLimit = max(2000,forestCount*2)
@@ -304,8 +346,8 @@ function makeForestRecord(item, cx, cy)
   if forestCount >= forestLimit then forgetForestRecords() end
   forestCount = forestCount+1
   -- forest items are almost always vegetation; treat unknown tall ones as trees
-  local cat, energy = classify(name, dx, dy, dz)
-  if cat and cat.id:sub(1,8) == 'generic_' then
+  local cat, energy, guessed = classify(name, dx, dy, dz)
+  if cat and guessed then
     if dz > 2.5 then cat = categoriesById.tree else cat = categoriesById.vegetation end
     local override = settings.categoryOverrides and settings.categoryOverrides[cat.id]
     if type(override) == 'table' and override.disabled then cat = nil else energy = computeEnergy(cat, dx, dy, dz) end
@@ -315,10 +357,10 @@ function makeForestRecord(item, cx, cy)
   local oka, a, b, c = pcall(readAxes, item)
   if oka and validBasis(a, b, c) then X, Y, Z = norm(a), norm(b), norm(c) else X, Y, Z = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) end
   rec = {
-    kind = 'forest', item = item, key = key, cat = cat, energy = energy, shape = info.shape,
+    kind = 'forest', fixture = infoFor(info.shape).fixture, item = item, key = key, cat = cat, energy = energy, shape = info.shape,
     data = okd and data or nil, pos = pos, X = X, Y = Y, Z = Z, scale = sv,
     wmin = wmin, wmax = wmax, damage = 0, name = name, collidable = info.collidable, used = DW.simTime,
-    flimsy = cat.flimsy and energy <= FLIMSY_ENERGY,
+    flimsy = cat.flimsy and energy <= FLIMSY_ENERGY, floor = cat.massive or cat.structure and min(dx,dy) > 12 or nil,
     mx = (wmin.x+wmax.x)*.5, my = (wmin.y+wmax.y)*.5, reach = sqrt(dx*dx+dy*dy)*.5+.1,
   }
   if cat.trunk and info.radius and info.radius > 0.05 and info.radius < 2 then
@@ -333,8 +375,10 @@ end
 
 local function itemsInCircle(x, y, z, r) return DW.forestData:getItemsCircle(vec3(x, y, z), r) end
 
+local surveyForest, bigItems
 local function forestQuery(cx, cy, cz, r, out, limit)
   if not DW.forestData or not settings.affectForest then return out end
+  if bigItems() then gridQuery(cx-r,cy-r,cx+r,cy+r,out,bigItems(),cx,cy,r) end
   local items
   if DW.forestMode == nil or DW.forestMode == 'circle' then
     local ok, res = pcall(itemsInCircle, cx, cy, cz, r)
@@ -349,7 +393,8 @@ local function forestQuery(cx, cy, cz, r, out, limit)
         for _, it in ipairs(all) do
           local okr, rec = pcall(makeForestRecord, it)
           if okr and rec and not rec.ignored then
-            gridInsert(rec, rec.pos.x - 1, rec.pos.y - 1, rec.pos.x + 1, rec.pos.y + 1, DW.forestAll)
+            if rec.cat.trunk then gridInsert(rec, rec.pos.x - 1, rec.pos.y - 1, rec.pos.x + 1, rec.pos.y + 1, DW.forestAll)
+            else gridInsert(rec, rec.wmin.x, rec.wmin.y, rec.wmax.x, rec.wmax.y, DW.forestAll) end
           end
         end
       else
@@ -372,7 +417,7 @@ local function forestQuery(cx, cy, cz, r, out, limit)
     for i = 1, count do
       local item = items[(offset + i - 1) % #items + 1]
       local ok, rec = pcall(makeForestRecord, item)
-      if ok and rec and not rec.ignored and not rec.broken then out[#out + 1] = rec end
+      if ok and rec and not rec.ignored and not rec.broken and not rec.big then out[#out + 1] = rec end
     end
   end
   return out
@@ -382,6 +427,58 @@ end
 -- a vehicle needs while it drives. So the answers are kept per grid cell, shared by all
 -- vehicles, and cells further ahead are read a little at a time before they are needed.
 local forestNearby, readForestAhead
+-- The forest finds its items by their position. A rock face reaches far beyond that, so
+-- large items are looked for once, in the background, and kept in a grid of their own.
+do
+local PER_FRAME, BIG = 150, 6 -- BIG: m from the position to the farthest corner
+local surveys = setmetatable({}, { __mode = 'k' }) -- [DW.forestCache] = survey, so both go together
+local function boxReach(item)
+  local p, lo, hi = P(item:getPosition()), callBox(item, 'getWorldBox')
+  if not (p and lo) then return 0, 1 end
+  return max(p.x-lo.x, hi.x-p.x, p.y-lo.y, hi.y-p.y), P(item:getScale()).x
+end
+
+function surveyForest()
+  if not DW.forestData or not settings.affectForest or DW.forestMode == 'all' or DW.forestMode == 'none' then return end
+  local survey = surveys[DW.forestCache]
+  if not survey then
+    local ok, items = pcall(function() return DW.forestData:getItems() end)
+    survey = { items = ok and type(items) == 'table' and items or {}, done = 0, grid = {}, sizes = {} }
+    surveys[DW.forestCache] = survey
+  end
+  local items, sizes = survey.items, survey.sizes
+  if not items then return end
+  for i = survey.done+1, min(#items, survey.done+PER_FRAME) do
+    pcall(function()
+      local item = items[i]
+      local info = itemDataInfo(item:getData())
+      -- Items of one kind differ in scale and direction only.
+      if info and sizes[info] == nil then
+        local reach, scale = boxReach(item)
+        local rec = makeForestRecord(item)
+        -- Only the trunk of a tree matters, and that is where its position is.
+        local wide = reach > 0 and rec and not rec.ignored and not rec.cat.trunk
+        sizes[info] = wide and reach*1.5/max(.01, scale) or 0
+      end
+      if info and sizes[info] > 0 and sizes[info]*P(item:getScale()).x > BIG and boxReach(item) > BIG then
+        local rec = makeForestRecord(item)
+        if rec and not rec.ignored and not rec.cat.trunk and not rec.big then
+          rec.big = true
+          gridInsert(rec, rec.wmin.x, rec.wmin.y, rec.wmax.x, rec.wmax.y, survey.grid)
+        end
+      end
+    end)
+  end
+  survey.done = min(#items, survey.done+PER_FRAME)
+  if survey.done == #items then survey.items = nil end
+end
+
+function bigItems()
+  local survey = surveys[DW.forestCache]
+  return survey and survey.grid
+end
+end
+
 do
 local FRESH, USABLE = 4, 60 -- s after which a cell is read again in passing, and not used any more
 local cellsOf = setmetatable({}, { __mode = 'k' }) -- [DW.forestCache] = grid, so both go together
@@ -419,7 +516,7 @@ local function readCell(grid, cx, cy, z, work)
     job.done = job.done+1
     local before = recordsMade
     local ok, rec = pcall(makeForestRecord, items[job.done], cx, cy)
-    if ok and rec and not rec.ignored and (touchesCell(rec.wmin,rec.wmax,cx,cy)
+    if ok and rec and not rec.ignored and not rec.big and (touchesCell(rec.wmin,rec.wmax,cx,cy)
       or floor(rec.pos.x/WOOD) == cx and floor(rec.pos.y/WOOD) == cy) then cell[#cell+1] = rec end
     work = work-(recordsMade > before and 5 or rec and 1 or 3)
   end
@@ -450,6 +547,7 @@ end
 -- Without out, it only finds out what to read.
 function forestNearby(x, y, z, near, wide, x2, y2, out, ahead)
   if not DW.forestData or not settings.affectForest then return true end
+  if out and bigItems() then gridQuery(x-wide,y-wide,x+wide,y+wide,out,bigItems(),x,y,wide) end
   local known = (DW.forestMode == nil or DW.forestMode == 'circle') and ignoresHeight(x,y,z,wide)
   if not known then
     if known == false and out then forestQuery(x,y,z,wide,out) end
@@ -536,12 +634,21 @@ local function restoreForestItem(rec)
   forgetForestCells(rec)
   if not rec.data then return false end
   local ok, added = pcall(function() return DW.forestData:addItem(rec.item) end)
-  if ok and added ~= false then return true end
+  if ok and added ~= false then
+    if rec.big then DW.forestCache[rec.key] = rec end
+    return true
+  end
   local created
   ok, created = pcall(function()
     return DW.forestData:createNewItem(rec.data, rec.item:getTransform(), rec.scale.x)
   end)
-  return ok and created ~= nil and created ~= false
+  if not (ok and created) then return false end
+  if rec.big then
+    -- It stays in the grid of large items, now under the key of the new one.
+    pcall(function() rec.item, rec.key = created, 'f'..tostring(created:getKey()) end)
+    DW.forestCache[rec.key] = rec
+  end
+  return true
 end
 
 DW.hasWorldChanges, DW.gridInsert, DW.gridQuery, DW.makeStaticRecord, DW.trunkRadius, DW.ensureFootprint =
@@ -549,4 +656,6 @@ DW.hasWorldChanges, DW.gridInsert, DW.gridQuery, DW.makeStaticRecord, DW.trunkRa
 DW.indexStatics, DW.findForest, DW.forestQuery, DW.removeForestItem, DW.restoreForestItem =
   indexStatics, findForest, forestQuery, removeForestItem, restoreForestItem
 DW.forestNearby, DW.readForestAhead = forestNearby, readForestAhead
+DW.surveyForest, DW.updateStatics = surveyForest, updateStatics
+DW.addStatic, DW.getStaticObjects, DW.makeForestRecord = addStatic, getStaticObjects, makeForestRecord
 end

@@ -15,6 +15,7 @@ local groups = {
   { id = 'walls', label = 'Walls & windows', on = 'breakWalls', strength = 'wallStrength', categories = { 'wall', 'glass' } },
   { id = 'buildings', label = 'Buildings', on = 'breakBuildings', strength = 'buildingStrength',
     categories = { 'structure', 'large_structure', 'generic_structure', 'generic_large' } },
+  { id = 'terrain', label = 'Bridges, roads & cliffs', on = 'breakTerrain', strength = 'terrainStrength', categories = { 'bridge', 'cliff', 'ramp', 'ground' } },
   { id = 'props', label = 'Props & rocks', on = 'breakProps', strength = 'propStrength',
     categories = { 'cone', 'hydrant', 'heavy_prop', 'prop', 'rock', 'generic_small', 'generic_medium' } },
 }
@@ -55,9 +56,9 @@ for _, group in ipairs(groups) do presetKeys[#presetKeys+1] = group.strength end
 local presets = {
   { id = 'realistic', label = 'Realistic', hint = 'Objects take about as much force as the real thing.', values = {} },
   { id = 'easy', label = 'Easy to break', hint = 'Arcade style: an ordinary car flattens most things and keeps its speed.',
-    values = { toughness = .25, vehicleScaling = 1.5, minImpactSpeed = .6, preBreakFraction = .5, crashPulse = .04, buildingStrength = .5 } },
+    values = { toughness = .25, vehicleScaling = 1.5, minImpactSpeed = .6, preBreakFraction = .5, crashPulse = .04, buildingStrength = .5, terrainStrength = .5 } },
   { id = 'tough', label = 'Tough world', hint = 'Only fast or heavy vehicles do real damage.',
-    values = { toughness = 2.5, vehicleScaling = .8, minImpactSpeed = 1.5, preBreakFraction = .06, buildingStrength = 1.5 } },
+    values = { toughness = 2.5, vehicleScaling = .8, minImpactSpeed = 1.5, preBreakFraction = .06, buildingStrength = 1.5, terrainStrength = 1.5 } },
 }
 local function presetValue(preset, key)
   local value = preset.values[key]

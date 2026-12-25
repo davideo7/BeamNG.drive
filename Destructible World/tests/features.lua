@@ -99,13 +99,13 @@ end)
 run('every category belongs to a group', function()
   local seen, count = {}, 0
   for _, c in ipairs({ 'traffic_light', 'stop_sign', 'billboard', 'cone', 'guardrail', 'jersey', 'bollard', 'hydrant', 'fence', 'window', 'bush', 'lamp', 'tree',
-    'dumpster', 'crate', 'boulder', 'stadium', 'brick_wall', 'shed' }) do
-    local cat = mod._test.matchCategory(c..'.dae', 1, 1, 1)
+    'dumpster', 'crate', 'boulder', 'stadium', 'brick_wall', 'shed', 'bridge', 'cliff', 'ramp', 'road' }) do
+    local cat = mod._test.matchCategory(c..'.dae')
     if cat then seen[cat.id] = true; count = count+1 end
   end
   local x = 0
   for id in pairs(seen) do x = x+1 end
-  check(count == 19 and x == 19, 'all named categories tested')
+  check(count == 23 and x == 23, 'all named categories tested')
   -- Switching every group off has to leave nothing breakable.
   local objects = { S.static('traffic_light.dae', 0, 0, .3, .3, 5), S.static('stop_sign.dae', 9, 0, .8, .1, 2.5), S.static('cone.dae', 18, 0, .4, .4, .7),
     S.static('guardrail.dae', 27, 0, 4, .3, .8), S.static('fence.dae', 36, 0, 3, .1, 1), S.static('window.dae', 45, 0, 1.4, .1, 1.2), S.static('bush.dae', 54, 0, 1, 1, 1),
@@ -519,14 +519,17 @@ run('inspector agrees with what happens', function()
     check(not test(need*.8) and test(need*1.25), string.format('%s breaks at about %.0f km/h', s[1], need*3.6))
   end
 end)
-run('inspector on things the mod leaves alone', function()
-  S.static('bridge_long.dae', 0, 0, 12, 4, 3)
+run('inspector on very strong and invisible things', function()
+  S.static('bridge_long.dae', 0, 0, 14, 10, 7); S.static('invisible_wall.dae', 200, 0, 12, 1, 3)
   local building = S.static('hotel_tall.dae', 100, 0, 30, 30, 40); S.start()
   local v = S.vehicle(S.car); S.aim(v, 0, 5); S.run(.3)
   local info = mod.inspect()
-  check(info and not info.breakable and info.name == 'bridge_long.dae', 'names a bridge and says it never breaks')
+  check(info and info.breakable and info.category == 'bridge' and info.advice:find('Several hard hits'), 'a bridge is more than one hit')
+  S.aim(v, 0, 5, 90, 200); S.run(.3)
+  info = mod.inspect()
+  check(info and not info.breakable and info.name == 'invisible_wall.dae', 'an invisible wall never breaks')
   S.aim(v, 0, 5, 90, 100); S.run(.3)
-  check(mod.inspect().verdict:find('Too large'), 'tall building')
+  check(mod.inspect().category == 'structure' and mod.inspect().advice:find('Several hard hits'), 'nor is a tall building one')
   S.aim(v, 0, 5, 90, 1000); S.run(.3)
   check(mod.inspect() == nil, 'nothing in an empty field')
   check(mod.inspect('camera') == nil, 'and no camera is no problem')

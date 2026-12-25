@@ -38,5 +38,13 @@
     "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.undoLastBreak() end",
     "title": "Destructible World: undo last crash",
     "desc": "Restore everything you broke in your last crash. Press again to go further back"
+  },
+  "destructibleWorld_demolish": {
+    "cat": "gameplay",
+    "order": 905,
+    "ctx": "tlua",
+    "onDown": "if extensions.destructibleWorld then extensions.destructibleWorld.demolish() end",
+    "title": "Destructible World: demolish what I look at",
+    "desc": "Break the object in the middle of the view, however strong it is"
   }
 }

@@ -24,6 +24,7 @@ local prices = {
   structure = { 500, 190, 'volume' }, large_structure = { 20000, 260, 'volume' },
   generic_small = { 90 }, generic_medium = { 450 }, generic_tall = { 1200 },
   generic_structure = { 500, 170, 'volume' }, generic_large = { 5000, 220, 'volume' },
+  bridge = { 20000, 300, 'volume' }, ramp = { 1000, 90, 'volume' }, ground = { 500, 250, 'length' }, cliff = { 0 },
 }
 local function estimateCost(rec)
   local price = prices[rec.cat.id] or prices.generic_medium

@@ -144,8 +144,20 @@ function data:getItemsCircle(p, r)
   end)
   return out
 end
+function data:getItems()
+  local out = {}
+  for _, t in ipairs(S.items) do if not t.removed then out[#out+1] = t end end
+  return out
+end
 function data:removeItem(t) t.removed = true end
 function data:addItem(t) t.removed = false return t end
+-- All items of one kind share a datablock, as in the game.
+local kinds = {}
+local function kind(shape, collidable)
+  local key = shape..collidable
+  kinds[key] = kinds[key] or object({ shapeFile = shape, radius = '1', collidable = collidable })
+  return kinds[key]
+end
 -- Anything placed with the forest tool. parts are local boxes as for S.static, or
 -- nil for a visual-only item. The world box of a turned item is axis aligned.
 function S.item(shape, x, y, dx, dy, dz, yaw, parts)
@@ -153,7 +165,7 @@ function S.item(shape, x, y, dx, dy, dz, yaw, parts)
   local a = math.rad(yaw or 0)
   proto.X, proto.Y = vec(math.cos(a), math.sin(a), 0), vec(-math.sin(a), math.cos(a), 0)
   proto.pos, proto.lo, proto.hi = vec(x, y, S.ground), vec(-dx/2, -dy/2, 0), vec(dx/2, dy/2, dz)
-  local db = object({ shapeFile = '/art/shapes/'..shape, radius = '1', collidable = parts and '1' or '0' })
+  local db = kind('/art/shapes/'..shape, parts and '1' or '0')
   local t = { id = newId(), pos = vec(x, y, S.ground), h = dz, parts = parts or {}, X = proto.X, Y = proto.Y }
   function t:getKey() return self.id end
   function t:getPosition() return vec3(self.pos) end
@@ -167,7 +179,7 @@ function S.item(shape, x, y, dx, dy, dz, yaw, parts)
 end
 function S.tree(shape, x, y, height, trunk, crown)
   local w = crown or height*.35
-  local db = object({ shapeFile = '/art/shapes/trees/'..shape, radius = '1', collidable = '1' })
+  local db = kind('/art/shapes/trees/'..shape, '1')
   local t = { id = newId(), pos = vec(x, y, S.ground), h = height, r = trunk or height*.013 }
   t.parts = { { 0, 0, 0, t.r*2, t.r*2, height } }
   function t:getKey() return self.id end
@@ -207,8 +219,9 @@ end
 
 local function dot2(a, b) return a.x*b.x+a.y*b.y end
 Engine = { Audio = {} }
+S.terrain = { getID = function() return 1 end }
 S.rays = 0
-function Engine.castRay(from, to)
+function Engine.castRay(from, to, terrain)
   S.rays = S.rays+1
   local best, bestT = nil, 2
   local d = to-from
@@ -232,6 +245,11 @@ function Engine.castRay(from, to)
     end
     if t0 <= t1 and t0 >= 0 and t0 <= 1 and t0 < bestT then best, bestT = { obj = c.obj, norm = n, pt = from+d*t0, dist = t0*d:length() }, t0 end
   end)
+  -- The terrain is flat, and only seen by rays that ask for it.
+  if terrain and from.z > S.ground and to.z <= S.ground and (from.z-S.ground)/(from.z-to.z) < bestT then
+    local t = (from.z-S.ground)/(from.z-to.z)
+    best = { obj = S.terrain, norm = vec(0, 0, 1), pt = from+d*t, dist = t*d:length() }
+  end
   return best
 end
 

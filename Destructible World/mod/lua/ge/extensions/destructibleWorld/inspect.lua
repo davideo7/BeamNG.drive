@@ -15,6 +15,7 @@ local labels = {
   concrete_barrier = 'Concrete barrier', barrier = 'Barrier or bollard', hydrant = 'Hydrant', fence = 'Fence', glass = 'Window',
   vegetation = 'Bush or plant', pole = 'Pole or lamp post', tree = 'Tree', heavy_prop = 'Heavy object', prop = 'Small object',
   rock = 'Boulder', large_structure = 'Very large building', wall = 'Wall', structure = 'Building',
+  bridge = 'Bridge, tunnel or dock', cliff = 'Rock face', ramp = 'Ramp or stairs', ground = 'Road or ground piece',
   generic_small = 'Small object (judged by size)', generic_medium = 'Object (judged by size)', generic_tall = 'Post or column (judged by size)',
   generic_structure = 'Building (judged by size)', generic_large = 'Large building (judged by size)',
 }
@@ -47,7 +48,6 @@ local function judge(rec, vs)
   if DW.isProtected(rec) then return 'Protected: it never breaks.' end
   local group = DW.groupOf(rec.cat.id)
   if not settings[group.on] then return group.label..' are switched off, so it never breaks.' end
-  if rec.wholeBuilding then return 'Too large for any vehicle to bring down.' end
   if rec.unbreakable then return 'The game does not let this one be removed.' end
   if not vs then return 'Get into a vehicle to compare.' end
   local need, speed = breakSpeed(rec, vs), len(vs.vel)
@@ -105,11 +105,52 @@ local function nearVehicle(vehicle)
   return best
 end
 
+-- Rays pass through objects without collision, so those are found by their outline.
+-- Returns the nearest one that the view line enters, and how far away.
+local function outlineInView(from, dir, range)
+  local best, nearest = nil, range
+  for _, rec in pairs(DW.known) do
+    if rec and rec.collidable == false and not rec.broken then
+      local x, y = rec.mx-from.x, rec.my-from.y
+      local along = clamp(x*dir.x+y*dir.y+((rec.wmin.z+rec.wmax.z)*.5-from.z)*dir.z, 0, range)
+      if (x-dir.x*along)^2+(y-dir.y*along)^2 <= (rec.reach+1)^2 then
+        local fp = ensureFootprint(rec)
+        local rel = V(from.x-fp.c.x, from.y-fp.c.y, 0)
+        local enter, leave = -INF, INF
+        for i = 1, 3 do
+          local p, s, lo, hi
+          if i == 3 then p, s, lo, hi = from.z, dir.z, rec.wmin.z-.05, rec.wmax.z+.05
+          else
+            local axis, half = i == 1 and fp.a or fp.b, (i == 1 and fp.ha or fp.hb)+.05
+            p, s, lo, hi = dot(rel, axis), dir.x*axis.x+dir.y*axis.y, -half, half
+          end
+          if math.abs(s) < 1e-6 then
+            if p < lo or p > hi then enter = INF end
+          else
+            local t0, t1 = (lo-p)/s, (hi-p)/s
+            enter, leave = max(enter, min(t0, t1)), min(leave, max(t0, t1))
+          end
+        end
+        -- Not one that the camera is inside of
+        if enter > 0 and enter <= leave and enter < nearest then best, nearest = rec, enter end
+      end
+    end
+  end
+  return best, nearest
+end
+
 local function inView()
   local ok, from, dir = pcall(function() return P(core_camera.getPosition()), P(core_camera.getQuat()*vec3(0, 1, 0)) end)
   if not (ok and from and dir) then return end
-  return lookAlong(vec3(from.x, from.y, from.z), vec3(from.x+dir.x*VIEW_RANGE, from.y+dir.y*VIEW_RANGE, from.z+dir.z*VIEW_RANGE),
-    function(p) return recordsAround(p, 3) end, true)
+  local start, stop = vec3(from.x, from.y, from.z), vec3(from.x+dir.x*VIEW_RANGE, from.y+dir.y*VIEW_RANGE, from.z+dir.z*VIEW_RANGE)
+  local rec, shape = lookAlong(start, stop, function(p) return recordsAround(p, 3) end, true)
+  local reach = VIEW_RANGE
+  local ok2, hit = pcall(Engine.castRay, start, stop, true, false)
+  if ok2 and hit and hit.pt then reach = len(V(hit.pt.x-from.x, hit.pt.y-from.y, hit.pt.z-from.z)) end
+  -- What is fixed to a solid object belongs to it, what stands in front of it does not.
+  local other, distance = outlineInView(from, dir, reach+.3)
+  if other and (not rec or distance < reach-1) then return other end
+  return rec, shape
 end
 
 -- mode: 'vehicle' (in front of or nearest to the player's vehicle) or 'camera' (centre of
@@ -123,7 +164,7 @@ function M.inspect(mode)
   if not rec then
     if not shape then return end
     return { shape = shape, name = fileName(shape), kind = 'Not breakable', breakable = false,
-      verdict = settings.affectStatics and settings.affectStructures and 'Roads, bridges, ground, very large meshes and hidden collision are left alone.'
+      verdict = settings.affectStatics and settings.affectStructures and 'This is an invisible object.'
         or 'Some kinds of objects are switched off on the Advanced page.' }
   end
   local vs = vehicle and DW.vehStates[getObjId(vehicle)]
@@ -136,9 +177,28 @@ function M.inspect(mode)
     if rec.damage > 0 then info.strength = info.strength..string.format(', worn down to %.1f kJ', max(0, left)/1000) end
   end
   if need then
-    info.advice = need > 140 and 'This vehicle is too light to break it.' or 'Breaks in a direct hit from about '..speedText(need)..'.'
+    info.advice = need > 140 and (settings.damageAccumulation and 'Too strong for one hit by this vehicle. Several hard hits, a heavier vehicle or Demolish bring it down.'
+      or 'Too strong for this vehicle. A heavier one or Demolish brings it down.') or 'Breaks in a direct hit from about '..speedText(need)..'.'
   end
   return info
+end
+
+-- Break what M.inspect finds, however strong it is. Protected kinds stay whole.
+function M.demolish(mode)
+  if not DW.available or DW.editorActive() then return false end
+  local info = M.inspect(mode or 'camera')
+  if not info or not info.rec then
+    DW.notify('Nothing to demolish there.')
+    return false
+  end
+  local rec, vehicle = info.rec, playerVehicle()
+  if strength(rec) == INF then
+    DW.notify(info.name..' is protected or switched off.')
+    return false
+  end
+  local ok, dir = pcall(function() return norm(flat(P(core_camera.getQuat()*vec3(0, 1, 0)))) end)
+  if not ok or len(dir) < .5 then dir = V(0, 1, 0) end
+  return DW.breakObject(rec, dir, 8, .6, vehicle and getObjId(vehicle)) == true
 end
 
 -- Outline of the object the window is talking about

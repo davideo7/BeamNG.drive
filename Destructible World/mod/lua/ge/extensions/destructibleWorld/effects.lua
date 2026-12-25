@@ -191,6 +191,7 @@ local byCategory = {
   glass = 'glass', vegetation = 'foliage', guardrail = 'metal', traffic_signal = 'metal', sign = 'metal', hydrant = 'metal',
   billboard = 'metal', heavy_prop = 'metal', concrete_barrier = 'masonry', wall = 'masonry', rock = 'masonry',
   structure = 'collapse', large_structure = 'collapse', generic_structure = 'collapse', generic_large = 'collapse',
+  bridge = 'collapse', cliff = 'collapse', ramp = 'collapse', ground = 'masonry',
 }
 local wooden = { 'wood', 'timber', 'picket', 'crate', 'pallet', 'bench', 'plank', 'table', 'chair', 'stool', 'log', 'utility', 'telegraph', 'powerline', 'power_line' }
 local steel = { 'iron', 'chain', 'wire', 'trash', 'bin', 'drum', 'cart', 'bike', 'bicycle', 'lamp', 'light', 'meter', 'railing', 'handrail', 'gate', 'mast', 'flagpole', 'ladder' }
@@ -237,8 +238,8 @@ local function particlesFor(material, rec, p, speed, settings)
     -- Dust bursts from the walls as they give way, billows when the roof comes down and
     -- then lies around the heap for a while.
     local dust, grit = masonryKinds(rec)
-    local nodes = dx*dy > 60 and 4 or 2
-    local seconds = max(.7, min(2.6, sqrt(dz*.45)))
+    local nodes = dx*dy > 600 and 7 or dx*dy > 60 and 4 or 2
+    local seconds = max(.7, min(5, sqrt(dz*.45)))
     puff(grit, p.x, p.y, p.z, .22, settings)
     puff(dust, p.x, p.y, p.z, .5, settings)
     for i = 1, nodes do

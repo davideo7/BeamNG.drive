@@ -1,8 +1,9 @@
 # Destructible World — BeamNG.drive mod
 
-Vehicles and tornado wind can damage supported trees, fences, signs, poles,
-traffic lights, guardrails, barriers, props, walls and small buildings. The
-response depends on the material, supports, vehicle mass and direction of impact.
+Every solid object on a map can break: trees, fences, signs, poles, traffic
+lights, guardrails, barriers, props, walls and buildings of any size, and also bridges,
+tunnels, rock faces, ramps, stairs, kerbs and road pieces. How hard it is depends on
+the material, supports, vehicle mass and direction of impact.
 
 | You hit… | What happens |
 |---|---|
@@ -19,6 +20,10 @@ response depends on the material, supports, vehicle mass and direction of impact
 | Shed or house, hit by a heavy truck | The walls fall one after another, the roof breaks in two and lands on a heap of rubble, bricks or boards |
 | Lightweight shed, shack, kiosk or booth struck by a wind-thrown vehicle | A high-energy hit on its collision mesh can collapse it and let the vehicle pass through |
 | Separate glass window | Shatters into shards |
+| Tall building, bridge or rock face | Nothing a car can do harms it. A loaded semi wears it down in a handful of hard hits, then it collapses into rubble. |
+
+What stood on a broken object, hung from it or was fixed to it comes down as well: signs
+on a front, units on a roof, trees on a cliff.
 
 An impact must transfer enough energy to leave permanent damage. Light scrapes
 on a steel or concrete object can leave its structural strength intact.
@@ -81,10 +86,36 @@ the crash a car would have.
 | Loaded semi | 40 t | ~3.2x |
 | Tank-like vehicle | 60 t | 4.5x (max) |
 
-Impact power affects breakage and permanent damage. Large single-mesh
-multi-storey buildings are protected from collapse under vehicle impacts. Separately
-authored panels and lightweight outbuildings can fail independently. Roads,
-bridges, cliffs and terrain are excluded from destruction.
+Impact power affects breakage and permanent damage. For large structures, these are the
+speeds at which one direct hit is enough. Slower hits add up as long as they pass
+about an eighth of that energy.
+
+| Object | Strength | Loaded semi (36 t) | Car (1.5 t) |
+|---|---|---|---|
+| House, 10 x 10 x 6 m | 15 MJ | 59 km/h | 506 km/h |
+| Bridge, 40 x 10 x 7 m | 70 MJ | 128 km/h | out of reach |
+| Tall building or large cliff | 120 MJ (the most there is) | 168 km/h | out of reach |
+
+With the **Easy to break** preset they are 8 times weaker and heavy vehicles hit harder.
+**Demolish** breaks anything at once, whatever you drive: use its button on the Inspect
+page, its key or the radial menu. Driving over a bridge, or landing on a roof or a
+bridge after a jump, does not damage it. Hitting its side or a pillar does.
+
+### What cannot break
+
+* The terrain itself, painted roads, mesh roads, rivers and water. The game does not build
+  them from objects, so there is nothing to take away.
+* Objects named as an invisible wall or a boundary, and objects the map hides.
+* A city block or mountain that the map's author made as one mesh breaks as one.
+
+Recognition was checked against the file names of 5,723 models that come with the game and
+its official maps, and none is left out. A visible object and its separate collision mesh break
+together. Flat markings and backdrops without collision cannot be hit, but they fall with what
+carries them, and **Demolish** removes them. Objects that a mission or scenario adds are picked up when it starts.
+
+To see it for a map, open the settings window and press **Check this level** on the
+Advanced page. It counts what breaks and writes everything that does not, with the reason,
+to `settings/destructibleWorld_report.json` in your user folder.
 
 You can tune this with the **Heavy vehicle advantage** slider (`vehicleScaling`):
 0 means pure kinetic energy, 1 is the default, and 2 is exaggerated. The settings
@@ -139,7 +170,7 @@ Vehicle impacts work in three dimensions, including while a car rolls or drops
 onto a roof. For a small shed, shack, booth or kiosk, the mod checks the actual
 collision surface and the speed into that surface. Breaking through consumes
 some of the car's momentum. A supported stock building with a single mesh
-comes down wall by wall and leaves a heap without collision. Large buildings, masonry and separate wall meshes use
+comes down wall by wall and leaves a heap without collision. Wind does not bring down the largest buildings. They, masonry and separate wall meshes use
 their normal impact resistance.
 
 Direct tornado wind loads a tree at crown height. The model uses expected
@@ -188,7 +219,7 @@ and the speed lost during contact. Repair restored each fixture.
 | Italy standalone window | The window released and five glass shards scattered. |
 | Italy concrete wall | Stopped the pickup on three consecutive strikes. Surface chips came off. The wall kept its collision and structural strength. |
 | East Coast freestanding concrete barrier | Held under the tested pickup impact. |
-| West Coast hotel | The car rebounded from the solid facade. The 47.6 m tall single-mesh building remained standing. |
+| West Coast hotel | The car rebounded from the solid facade. The 47.6 m tall single-mesh building remained standing. (Buildings of this size could not break in that version. A car still cannot break one.) |
 | East Coast Douglas fir | A tornado-thrown Covet snapped the trunk. A second approach at 8.0 m/s struck the fallen wood and rebounded at 1.5 m/s. On the cleared route the same car stayed above 7.6 m/s and crossed the impact site. |
 
 The guardrail face is intended to redirect a shallow strike. The game uses the
@@ -208,6 +239,8 @@ Change keys in **Options → Controls → Bindings → Gameplay**:
   around you.
 * **Destructible World: undo last crash** (no default key). Restores everything you
   broke in your last crash. Press it again to go further back.
+* **Destructible World: demolish what I look at** (no default key). Breaks the object in
+  the middle of the view, however strong it is.
 * **Destructible World: enable / disable** (no default key)
 
 With a controller, the same actions are in the radial menu under **Vehicle**,
@@ -218,11 +251,11 @@ The settings window has six pages:
 | Page | What it is for |
 |---|---|
 | General | A preset (**Realistic**, **Easy to break** or **Tough world**), overall toughness, sounds, effects and the amount of debris |
-| Strength | A tick box and a strength slider each for trees, fences and signs, poles, guardrails, walls, buildings and props. They multiply with Toughness and act at once, without repairing anything. |
+| Strength | A tick box and a strength slider each for trees, fences and signs, poles, guardrails, walls, buildings, bridges with roads and cliffs, and props. They multiply with Toughness and act at once, without repairing anything. |
 | Repair | How far *nearby* reaches, automatic repair after a while, and repair when you reset your vehicle. Both are off by default. Automatic repair waits until no vehicle or camera is close. |
 | Statistics | What was broken, by kind and by you, your hardest hit and an estimate of the damage |
-| Inspect | What the object in front of you is taken for and the speed at which your vehicle would break it. **Never break this kind** protects every object with the same shape file, on all levels. |
-| Advanced | Which objects are included at all, damage from weak hits, limits, messages and debug draw |
+| Inspect | What the object in front of you is taken for and the speed at which your vehicle would break it. **Demolish** breaks it at once. **Never break this kind** protects every object with the same shape file, on all levels. |
+| Advanced | Which objects are included at all, damage from weak hits, limits, messages and debug draw. **Check this level** lists what cannot break. |
 
 Or from the Lua console (`~`, GE Lua):
 
@@ -231,8 +264,10 @@ extensions.destructibleWorld.toggleWindow()
 extensions.destructibleWorld.resetWorld()
 extensions.destructibleWorld.repairNearby(50)  -- metres
 extensions.destructibleWorld.undoLastBreak()
+extensions.destructibleWorld.demolish()        -- middle of the view; demolish('vehicle') for what is in front of you
+extensions.destructibleWorld.checkLevel()      -- lists what cannot break
 extensions.destructibleWorld.applyPreset('easy')  -- or 'realistic', 'tough'
-extensions.destructibleWorld.setSetting('treeStrength', 2)  -- also fence, pole, barrier, wall, building, prop
+extensions.destructibleWorld.setSetting('treeStrength', 2)  -- also fence, pole, barrier, wall, building, terrain, prop
 extensions.destructibleWorld.setSetting('toughness', 2.0)   -- everything twice as strong
 extensions.destructibleWorld.setSetting('vehicleScaling', 0) -- pure physics, no heavy-vehicle bonus
 extensions.destructibleWorld.setSetting('soundVolume', 0.4)   -- quieter breaks, 0 = silent
@@ -254,7 +289,7 @@ Finer tuning per category goes in `categoryOverrides`, for example:
 Category ids: `traffic_signal, sign, billboard, cone, guardrail, concrete_barrier,
 barrier, hydrant, fence, glass, vegetation, pole, tree, heavy_prop, prop, rock,
 large_structure, wall, structure, generic_small, generic_medium, generic_tall,
-generic_structure, generic_large`.
+generic_structure, generic_large, bridge, cliff, ramp, ground`.
 
 ## How it works
 
@@ -264,9 +299,9 @@ breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
 
 1. On level load each TSStatic is classified from its mesh name and size and
    gets a break energy in joules. Trees scale with height, poles with height
-   squared, guardrails with length, and walls and buildings with volume.
-   Roads, bridges, terrain pieces, cliffs and large rock faces, ramps and
-   invisible collision meshes are never touched. Forest trees are read a few at a
+   squared, guardrails with length, and walls, buildings, bridges and cliffs with volume.
+   A name that says nothing is judged by size, so no object is left out for its name.
+   Forest trees are read a few at a
    time around each vehicle, before it gets to them.
 2. Every frame each moving vehicle is swept forward against nearby objects
    (oriented-box test). This predicts the impact time, the contact face and
@@ -295,9 +330,14 @@ breaks. BeamNG's soft-body physics handles the vehicle's motion and damage.
    or by several copies cut to the size of its parts, and by loose boards, bricks,
    shards or branches. Heavy settled debris can block vehicles again. Repair restores
    the original object.
+5. Once the collision is rebuilt, rays look for the ground below everything that touched
+   the broken object. What has nothing left under it falls, in waves of up to 25.
 
 ## Known limitations
 
+* Losing a bridge or a road piece leaves a real gap. Under some maps there is no terrain, and
+  a vehicle that drives into the gap falls out of the world. Repair or recover then.
+* A roof modelled apart from its walls keeps floating when the walls are gone. **Demolish** takes it down.
 * **Collision reload hitch.** Removing an object's collision requires BeamNG
   to rebuild static collision (`be:reloadStaticCollision`). On huge maps this
   can cause a short stutter at the moment something breaks. Tornado-caused
@@ -337,7 +377,7 @@ Run the tests with LuaJIT from this folder. They use a stand-in for the game
 damage, sound or graphics, so changes still need a drive in BeamNG.
 
 ```bash
-for t in airborne driving impacts aftermath tornado features soak; do luajit tests/$t.lua || break; done
+for t in airborne driving impacts aftermath tornado features everything soak; do luajit tests/$t.lua || break; done
 ```
 
 `soak.lua` drives, breaks and repairs at random and takes about half a minute.

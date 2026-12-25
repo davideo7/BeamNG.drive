@@ -10,9 +10,11 @@ local shapes = {
   { 'guardrail_4m.dae', 4, .3, .8 }, { 'brick_wall.dae', 5, .3, 2.2 }, { 'concrete_wall.dae', 4, .3, 2 }, { 'garden_shed.dae', 4, 3, 2.6 }, { 'house_01.dae', 10, 9, 6 },
   { 'wooden_crate.dae', 1, 1, 1 }, { 'window_large.dae', 1.6, .08, 1.4 }, { 'boulder.dae', 2, 1.8, 1.3 }, { 'billboard_a.dae', 6, .4, 7 }, { 'traffic_cone.dae', .4, .4, .7 },
   { 'street_light_a.dae', .3, .3, 7 }, { 'jersey_barrier.dae', 3, .6, .9 }, { 'metal_barn.dae', 14, 9, 6 }, { 'fire_hydrant.dae', .4, .4, .9 }, { 'park_bench_wood.dae', 1.8, .6, .9 },
+  { 'bridge_small.dae', 6, 14, 4 }, { 'cliff_b.dae', 12, 9, 7 }, { 'ramp_a.dae', 3, 6, 1.5 }, { 'speed_bump_a.dae', 4, .5, .1 }, { 'sidewalk_a.dae', 10, 2, .2 },
+  { 'odd_name_1.dae', 16, 13, 12 }, { 'hotel_tall.dae', 20, 20, 30 },
 }
 local kinds = { 'car', 'pickup', 'semi', 'tank' }
-local toggles = { 'autoRepair', 'repairOnReset', 'breakTrees', 'breakWalls', 'breakBuildings', 'damageAccumulation', 'affectAllVehicles' }
+local toggles = { 'autoRepair', 'repairOnReset', 'breakTrees', 'breakWalls', 'breakBuildings', 'breakTerrain', 'damageAccumulation', 'affectAllVehicles' }
 local broken, pieces, undone = 0, 0, 0
 
 for seed = 1, seeds do
@@ -26,6 +28,8 @@ for seed = 1, seeds do
   for _ = 1, 160 do
     local s = shapes[random(#shapes)]
     local o = S.static(s[1], random(-120, 120), random(-120, 120), s[2], s[3], s[4], random(0, 359))
+    if random() < .15 then o.pos.z = random(1, 12) end -- on top of something, or in the air
+    if random() < .08 then o.fields.collisionType = 'None' end
     home[#home+1] = { o = o, x = o.pos.x, y = o.pos.y, z = o.pos.z, X = o.X, collision = o.fields.collisionType }
   end
   for _ = 1, 120 do trees[#trees+1] = S.tree(random() < .5 and 'pine_a.dae' or 'oak_a.dae', random(-120, 120), random(-120, 120), 4+random()*14) end
@@ -62,13 +66,14 @@ for seed = 1, seeds do
     end
     if t >= nextDeed then
       nextDeed = t+1+random()*5
-      local deed = random(9)
+      local deed = random(10)
       if deed == 1 then undone = undone+(mod.undoLastBreak() or 0)
       elseif deed == 2 then mod.repairNearby(random(5, 80))
       elseif deed == 3 then mod.resetWorld()
       elseif deed == 4 then mod.applyPreset(({ 'realistic', 'easy', 'tough' })[random(3)])
       elseif deed == 5 then local key = toggles[random(#toggles)]; mod.setSetting(key, not mod.getSettings()[key])
       elseif deed == 6 then mod.setSetting('debrisDetail', random()); mod.setSetting('maxDebris', random(0, 200)); mod.setSetting('autoRepairDelay', 5)
+      elseif deed == 10 then for _ = 1, 3 do mod.demolish('vehicle') end
       elseif deed == 7 then storm = { until_ = t+6, at = t, x = random(-80, 80), y = random(-80, 80), z = 0, radius = 40 }
       elseif deed == 8 then mod.setProtected('/levels/test/art/shapes/'..shapes[random(#shapes)][1], random() < .5)
       else check(t, 'on the way') end

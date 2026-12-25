@@ -46,7 +46,7 @@ local defaults = {
   enabled = true,
   affectStatics = true,        -- TSStatic objects (signs, fences, poles, buildings...)
   affectForest = true,         -- forest items (most trees/bushes on official maps)
-  affectStructures = true,     -- walls, sheds, small buildings (large ones are effectively unbreakable anyway)
+  affectStructures = true,     -- walls, sheds and buildings of any size
   affectAllVehicles = true,    -- false = player vehicle only
   toughness = 1.0,             -- global multiplier on break energies
   damageAccumulation = true,   -- weak hits wear objects down
@@ -56,7 +56,6 @@ local defaults = {
   lookahead = 0.3,             -- s, impact prediction horizon
   debrisLifetime = 180,        -- s, 0 = debris stays until level reload/repair
   maxDebris = 200,
-  maxObjectSize = 80,          -- m, objects with a larger footprint are ignored (terrain pieces, huge meshes)
   vehicleScaling = 1.0,        -- 0 = pure kinetic energy, 1 = heavy/dense vehicles hit harder, 2 = exaggerated
   notifyCollapses = true,
   debugDraw = false,
@@ -64,8 +63,8 @@ local defaults = {
   particleEffects = true,      -- dust, splinters and leaves when something breaks
   debrisDetail = 1,            -- share of the small pieces and particles that are created
   -- What may break, and how strong it is compared with the usual (see tuning.lua)
-  breakTrees = true, breakFences = true, breakPoles = true, breakBarriers = true, breakWalls = true, breakBuildings = true, breakProps = true,
-  treeStrength = 1, fenceStrength = 1, poleStrength = 1, barrierStrength = 1, wallStrength = 1, buildingStrength = 1, propStrength = 1,
+  breakTrees = true, breakFences = true, breakPoles = true, breakBarriers = true, breakWalls = true, breakBuildings = true, breakTerrain = true, breakProps = true,
+  treeStrength = 1, fenceStrength = 1, poleStrength = 1, barrierStrength = 1, wallStrength = 1, buildingStrength = 1, terrainStrength = 1, propStrength = 1,
   protectedShapes = {},        -- [shape file] = true: these never break
   repairRadius = 30,           -- m around the player for "repair nearby"
   autoRepair = false,          -- broken objects come back by themselves
@@ -95,9 +94,9 @@ local cleanSetting
 local DW
 do
   local ranges = { toughness = {.05,100}, minImpactSpeed = {0,50}, preBreakFraction = {0,1}, crashPulse = {0,1}, lookahead = {.05,2},
-    debrisLifetime = {0,86400}, maxDebris = {0,2000}, maxObjectSize = {1,1000}, vehicleScaling = {0,5}, soundVolume = {0,1},
+    debrisLifetime = {0,86400}, maxDebris = {0,2000}, vehicleScaling = {0,5}, soundVolume = {0,1},
     debrisDetail = {0,1}, repairRadius = {5,1000}, autoRepairDelay = {5,3600}, autoRepairDistance = {10,1000} }
-  for _, group in ipairs({ 'tree', 'fence', 'pole', 'barrier', 'wall', 'building', 'prop' }) do ranges[group..'Strength'] = {.05,20} end
+  for _, group in ipairs({ 'tree', 'fence', 'pole', 'barrier', 'wall', 'building', 'terrain', 'prop' }) do ranges[group..'Strength'] = {.05,20} end
   local function number(v, lo, hi)
     if type(v) == 'number' and v == v then return max(lo, min(hi, v)) end
   end
@@ -150,6 +149,8 @@ DW = {
   indexed = false,
   simTime = 0,
   grid = {}, -- grid[cx][cy] = { rec, ... }
+  decorGrid = {}, -- the same for what only falls together with something else
+  known = {}, -- [object id] = record, or false when it cannot break
   staticCount = 0,
   brokenList = {}, -- records broken this session (for repair)
   damagedList = {}, -- records with any accumulated damage
@@ -186,7 +187,7 @@ do
     return setmetatable({}, { __index = function() return function() end end })
   end
   DW.motion, DW.effects = optional('debris'), optional('effects')
-  for _, name in ipairs({ 'vec', 'catalog', 'tuning', 'engine', 'scene', 'pieces', 'stats', 'damage', 'impacts', 'inspect', 'ui' }) do require(path..name)(DW) end
+  for _, name in ipairs({ 'vec', 'catalog', 'tuning', 'engine', 'scene', 'pieces', 'stats', 'damage', 'support', 'impacts', 'inspect', 'report', 'ui' }) do require(path..name)(DW) end
 end
 local effects = DW.effects
 local rotate, quatFromBasis, sweptOBB, matchCategory, materialFor, computeEnergy, classify, getPos, deleteObj =
@@ -222,6 +223,8 @@ local function clearWorld(levelEnded)
   -- Materials and particle definitions go with the level and must be loaded again.
   DW.fragmentsLoaded = false
   effects.clear(true)
+  DW.clearSupport()
+  DW.decorGrid, DW.known, DW.levelReport = {}, {}, nil
   DW.grid, DW.debrisList, DW.brokenList, DW.damagedList = {}, {}, {}, {}
   DW.pairsState, DW.pending, DW.forestCache, DW.forestDataCache = {}, {}, {}, {}
   DW.motionSamples, DW.skipImpactsUntil, DW.vehStates = {}, {}, {}
@@ -263,7 +266,7 @@ function M.toggleEnabled()
 end
 
 -- These decide what is in the index of the level.
-local scanSettings = { affectStatics = true, affectStructures = true, maxObjectSize = true, categoryOverrides = true }
+local scanSettings = { affectStatics = true, affectStructures = true, categoryOverrides = true }
 
 function M.isAvailable() return DW.available end
 function M.getSettings() return settings end
@@ -332,6 +335,9 @@ local function onUpdate(dtReal, dtSim, dtRaw)
     reloadCollision()
     DW.collisionDirty = false
   end
+  DW.settleSupport()
+  DW.surveyForest()
+  if DW.updateAt and DW.simTime >= DW.updateAt then DW.updateAt = nil; DW.updateStatics() end
 end
 
 local function onExtensionLoaded()
@@ -350,6 +356,9 @@ end
 local function onClientPostStartMission()
   M.reindex()
 end
+
+-- The game places a mission's own objects around the time it says so.
+local function onObjectsChanged() DW.updateAt = DW.simTime+1.5 end
 
 local function onClientEndMission()
   clearWorld(true)
@@ -427,6 +436,9 @@ M.onExtensionLoaded = onExtensionLoaded
 M.onExtensionUnloaded = onExtensionUnloaded
 M.onClientPostStartMission = onClientPostStartMission
 M.onClientEndMission = onClientEndMission
+M.onAnyMissionChanged = onObjectsChanged
+M.onLoadCustomPrefabs = onObjectsChanged
+M.onScenarioLoaded = onObjectsChanged
 M.onVehicleSpawned = onVehicleSpawned
 M.onVehicleResetted = onVehicleResetted
 M.onVehicleDestroyed = onVehicleDestroyed

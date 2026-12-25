@@ -4,6 +4,9 @@ return function(DW)
 local min, max = math.min, math.max
 local settings = DW.settings
 local clamp = DW.clamp
+-- J. A loaded semi at motorway speed counts for about a third of this, so that even the
+-- largest object gives in after some hits.
+local MOST = 120e6
 
 -- energy: joules needed to break (before size scaling and toughness)
 -- scale:  'none' | 'height' | 'length' | 'volume' | 'tree' | 'pole'
@@ -11,21 +14,24 @@ local clamp = DW.clamp
 -- flimsy: may break before contact (vehicle barely notices it)
 -- lean:   max visual lean in degrees from accumulated damage
 -- bulk:   {depth, height}: a larger object is not one of these, whatever its name says
--- Order matters: first match wins. 'excluded' entries are never touched.
+-- solid:  J per m3 of a small one, which replaces min
+-- massive: part of the landscape that vehicles drive on or into. Only a hit into its
+--   surface counts, because its box says little about its shape.
+-- Order matters: first match wins. 'hidden' objects have nothing to see.
 local categoryList = {
-  { id = 'traffic_signal', patterns = { 'traffic_light', 'trafficlight', 'traffic_signal', 'trafficsignal', 'stoplight', 'signal' },
+  { id = 'traffic_signal', patterns = { 'traffic_light', 'trafficlight', 'traffic_signal', 'trafficsignal', 'stoplight', 'signal', 'eca_traffic' },
     energy = 45000, scale = 'pole', behavior = 'topple', lean = 12 },
   { id = 'sign', bulk = { 3, 2.5 }, patterns = { 'sign', 'signpost', 'signboard', 'signpole', 'signage', 'mailbox', 'letterbox', 'postbox', 'milepost', 'mile_marker', 'marker', 'reflector', 'delineator' },
     energy = 6000, scale = 'height', ref = 2.5, behavior = 'fling', fling = 0.45, flimsy = true, lean = 25 },
-  { id = 'billboard', patterns = { 'billboard', 'hoarding', 'advert' },
+  { id = 'billboard', least = 1.5, patterns = { 'billboard', 'hoarding', 'advert' },
     energy = 80000, scale = 'height', ref = 6, behavior = 'topple', lean = 6 },
   { id = 'cone', bulk = { 3, 2.5 }, patterns = { 'cone', 'barrel', 'drum', 'barricade', 'sawhorse', 'trafficpost', 'channelizer', 'water_barrier', 'plastic_barrier' },
     energy = 800, behavior = 'fling', fling = 0.7, flimsy = true },
-  { id = 'guardrail', patterns = { 'guardrail', 'guard_rail', 'armco', 'crashbarrier', 'crash_barrier', 'wbeam', 'w_beam', 'w-beam', 'metalbarrier', 'metal_barrier', 'railguard', 'roadrail', 'road_rail', 'safety_rail' },
+  { id = 'guardrail', bulk = { 6, 4 }, patterns = { 'guardrail', 'grail', 'guard_rail', 'armco', 'crashbarrier', 'crash_barrier', 'wbeam', 'w_beam', 'w-beam', 'metalbarrier', 'metal_barrier', 'railguard', 'roadrail', 'road_rail', 'safety_rail' },
     energy = 90000, scale = 'length', ref = 4, behavior = 'fling', fling = 0.3, lean = 12 },
   { id = 'concrete_barrier', patterns = { 'jersey', 'k_rail', 'krail', 'concrete_barrier', 'concretebarrier', 'barrier_concrete', 'concrete_road_barrier', 'roadblock', 'road_block', 'concrete_block', 'ecoblock' },
     energy = 250000, scale = 'length', ref = 3, behavior = 'shove', shove = 0.25 },
-  { id = 'barrier', patterns = { 'barrier', 'bollard' },
+  { id = 'barrier', bulk = { 4, 4 }, patterns = { 'barrier', 'bollard' },
     energy = 40000, behavior = 'shove', shove = 0.3, lean = 8 },
   { id = 'hydrant', patterns = { 'hydrant' },
     energy = 35000, behavior = 'fling', fling = 0.25 },
@@ -33,33 +39,41 @@ local categoryList = {
     energy = 3500, behavior = 'fling', fling = 0.55, flimsy = true, lean = 20 },
   { id = 'glass', bulk = { 1.6, 1.5 }, patterns = { 'glass', 'window', 'windshield' },
     energy = 600, behavior = 'shatter', flimsy = true },
-  { id = 'vegetation', bulk = { 8, 5 }, patterns = { 'bush', 'shrub', 'hedge', 'grass', 'fern', 'flower', 'plant', 'weed', 'reed', 'sapling', 'crop', 'corn', 'cornfield', 'ivy', 'vine', 'vineyard', 'foliage', 'undergrowth', 'scrub', 'cactus', 'bamboo', 'tumbleweed' },
-    energy = 1500, behavior = 'flatten', flimsy = true, lean = 25 },
-  { id = 'pole', upright = true, patterns = { 'pole', 'lamp', 'strtlight', 'strt_light', 'light_post', 'lightpost', 'utility', 'telegraph', 'powerline', 'power_line', 'lamppost', 'post', 'parkingmeter', 'parking_meter', 'flagpole', 'floodlight', 'mast' },
+  { id = 'vegetation', bulk = { 8, 5 }, patterns = { 'bush', 'shrub', 'hedge', 'grass', 'fern', 'flower', 'plant', 'weed', 'reed', 'sapling', 'crop', 'corn', 'cornfield', 'ivy', 'vine', 'vineyard', 'foliage', 'undergrowth', 'scrub', 'daisies', 'clover', 'cactus', 'bamboo', 'tumbleweed' },
+    energy = 1500, scale = 'height', ref = 2.5, behavior = 'flatten', flimsy = true, lean = 25 },
+  { id = 'pole', upright = true, patterns = { 'pole', 'lamp', 'strtlight', 'strt_light', 'light_post', 'lightpost', 'utility', 'telegraph', 'powerline', 'power_line', 'lamppost', 'post', 'parkingmeter', 'parking_meter', 'flagpole', 'floodlight', 'mast', 'pylon' },
     energy = 50000, scale = 'pole', behavior = 'topple', lean = 15 },
   { id = 'tree', patterns = { 'tree', 'pine', 'oak', 'palm', 'birch', 'spruce', 'fir', 'maple', 'willow', 'cedar', 'cypress', 'eucalyptus', 'trunk', 'aspen', 'elm', 'beech', 'poplar', 'redwood', 'sequoia', 'conifer', 'larch', 'acacia', 'juniper', 'baobab', 'deciduous', 'evergreen', 'stump' },
     scale = 'tree', behavior = 'topple', trunk = true, lean = 6 },
   { id = 'heavy_prop', bulk = { 6, 5 }, patterns = { 'dumpster', 'skip_bin', 'vending', 'statue', 'fountain', 'generator', 'transformer', 'ac_unit', 'aircon', 'hvac', 'planter', 'safe', 'atm' },
     energy = 60000, behavior = 'shove', shove = 0.3 },
-  { id = 'prop', bulk = { 4, 0 }, patterns = { 'crate', 'box', 'trash', 'garbage', 'bin', 'wheelie', 'bench', 'chair', 'table', 'picnic', 'pallet', 'tire', 'tyre', 'tirewall', 'tirestack', 'cart', 'umbrella', 'flowerpot', 'plant_pot', 'bucket', 'bottle', 'trashcan', 'bag', 'sack', 'basket', 'stool', 'cooler', 'newspaper', 'bicycle', 'bike', 'scooter', 'wheelbarrow', 'ladder', 'toolbox', 'fridge', 'hay', 'bale', 'plank', 'firewood', 'woodpile', 'wood_pile', 'cardboard', 'sandbag', 'mattress', 'sofa', 'couch' },
+  { id = 'prop', bulk = { 4, 0 }, patterns = { 'crate', 'flag', 'tape', 'banner', 'tarp', 'box', 'trash', 'garbage', 'bin', 'wheelie', 'bench', 'chair', 'table', 'picnic', 'pallet', 'tire', 'tyre', 'tirewall', 'tirestack', 'cart', 'umbrella', 'flowerpot', 'plant_pot', 'bucket', 'bottle', 'trashcan', 'bag', 'sack', 'basket', 'stool', 'cooler', 'newspaper', 'bicycle', 'bike', 'scooter', 'wheelbarrow', 'ladder', 'toolbox', 'fridge', 'hay', 'bale', 'plank', 'firewood', 'woodpile', 'wood_pile', 'cardboard', 'sandbag', 'mattress', 'sofa', 'couch' },
     energy = 3000, behavior = 'fling', fling = 0.6, flimsy = true },
-  -- loose boulders only; anything bigger falls through to 'excluded' (rock faces, cliffs)
-  { id = 'rock', patterns = { 'boulder', 'rock' }, maxSize = 5,
-    scale = 'volume', perM3 = 250000, min = 150000, behavior = 'crumble' },
-  { id = 'large_structure', patterns = { 'skyscraper', 'arena', 'stadium', 'grandstand', 'tribune' },
+  -- loose boulders only; anything bigger falls through to 'cliff'
+  { id = 'rock', patterns = { 'boulder', 'rock' }, maxSize = 5, thick = true,
+    scale = 'volume', perM3 = 250000, min = 3000, behavior = 'crumble' },
+  { id = 'large_structure', least = 4, patterns = { 'skyscraper', 'arena', 'stadium', 'grandstand', 'tribune' },
     scale = 'volume', perM3 = 40000, min = 5e6, behavior = 'crumble', structure = true },
-  { id = 'excluded', excluded = true, patterns = { 'road', 'bridge', 'tunnel', 'terrain', 'rock', 'boulder', 'cliff', 'mountain', 'ground', 'floor', 'ramp', 'curb', 'kerb', 'stair', 'step', 'platform', 'pier', 'dock', 'track', 'water', 'river', 'ocean', 'lake', 'decal', 'sky', 'skybox', 'skydome', 'cloud', 'overpass', 'viaduct', 'dam', 'quay', 'retaining', 'seawall', 'tarmac', 'asphalt', 'pavement', 'sidewalk', 'parkinglot', 'parking_lot', 'runway', 'helipad', 'tile', 'plaza', 'dirt', 'sand', 'sandbank', 'dune', 'gravel', 'mud', 'cave', 'cavern', 'pillar', 'foundation', 'collision', '_col.', '_col_', 'invisible', 'blocker', 'boundary', 'loop', 'jump', 'halfpipe', 'tube', 'speedbump', 'speed_bump', 'bump', 'manhole', 'rumble' } },
-  { id = 'wall', patterns = { 'wall', 'brick', 'masonry', 'cinder', 'blockwork' },
+  { id = 'hidden', excluded = true, patterns = { 'invisible', 'boundary' } },
+  { id = 'bridge', massive = true, patterns = { 'bridge', 'tunnel', 'overpass', 'viaduct', 'pier', 'dock', 'platform', 'dam', 'quay', 'retaining', 'seawall', 'pillar', 'foundation' },
+    scale = 'volume', perM3 = 25000, min = 4e6, solid = 250000, behavior = 'crumble' },
+  { id = 'cliff', massive = true, patterns = { 'cliff', 'mountain', 'rock', 'boulder', 'cave', 'cavern' },
+    scale = 'volume', perM3 = 120000, min = 8e6, solid = 250000, behavior = 'crumble' },
+  { id = 'ramp', massive = true, patterns = { 'ramp', 'jump', 'loop', 'halfpipe', 'tube', 'stair', 'step' },
+    scale = 'volume', perM3 = 100000, min = 3e6, solid = 250000, behavior = 'crumble' },
+  { id = 'ground', massive = true, patterns = { 'road', 'terrain', 'ground', 'floor', 'curb', 'kerb', 'track', 'tarmac', 'asphalt', 'pavement', 'sidewalk', 'parkinglot', 'parking_lot', 'runway', 'helipad', 'tile', 'plaza', 'dirt', 'sand', 'sandbank', 'dune', 'gravel', 'mud', 'speedbump', 'speed_bump', 'bump', 'manhole', 'rumble' },
+    scale = 'area', perM2 = 100000, min = 2000, low = true, behavior = 'crumble' },
+  { id = 'wall', bulk = { 4, 2.5 }, patterns = { 'wall', 'brick', 'masonry', 'cinder', 'blockwork' },
     scale = 'volume', perM3 = 60000, min = 40000, behavior = 'crumble', structure = true },
   { id = 'structure', patterns = { 'shed', 'shack', 'hut', 'cabin', 'garage', 'barn', 'house', 'building', 'bldg', 'kiosk', 'booth', 'stall', 'tent', 'gazebo', 'shelter', 'carport', 'outhouse', 'toilet', 'portapotty', 'container', 'silo', 'store', 'shop', 'warehouse', 'factory', 'church', 'hotel', 'apartment', 'office', 'school', 'hangar', 'canopy', 'station', 'tower', 'pavilion', 'cottage', 'farm', 'stable', 'home', 'mall', 'motel', 'diner', 'restaurant', 'roof', 'rooftop', 'market', 'porch', 'trailer_home', 'mobilehome', 'caravan' },
-    scale = 'volume', perM3 = 25000, min = 120000, behavior = 'crumble', structure = true },
+    scale = 'volume', perM3 = 25000, min = 120000, solid = 60000, behavior = 'crumble', structure = true },
 }
 
 -- generic categories used when nothing matches (chosen by size)
 local genericSmall = { id = 'generic_small', energy = 3000, behavior = 'fling', fling = 0.5, flimsy = true }
 local genericMedium = { id = 'generic_medium', scale = 'volume', perM3 = 20000, min = 5000, maxE = 80000, behavior = 'shove', shove = 0.3 }
 local genericTall = { id = 'generic_tall', scale = 'volume', perM3 = 20000, min = 5000, maxE = 80000, behavior = 'topple', lean = 8 }
-local genericStructure = { id = 'generic_structure', scale = 'volume', perM3 = 40000, min = 200000, behavior = 'crumble', structure = true }
+local genericStructure = { id = 'generic_structure', scale = 'volume', perM3 = 40000, min = 200000, solid = 60000, behavior = 'crumble', structure = true }
 local genericLarge = { id = 'generic_large', scale = 'volume', perM3 = 45000, min = 2e6, behavior = 'crumble', structure = true }
 
 local categoriesById = {}
@@ -73,7 +87,7 @@ do -- keeps these helpers out of the file's limit of 200 local variables
 -- an English compound says what the thing is ('signal', 'gatehouse', 'boxcar').
 local nameWords = {}
 for w in ([[sign cone drum gate fern weed reed crop corn ivy vine plant post mast pine oak palm fir elm
-  safe atm box crate bin table chair tire tyre cart bag sack basket bike hay bale step ramp pier dock lake bump
+  safe atm tape box crate bin table chair tire tyre cart bag sack basket bike hay bale step ramp pier dock lake bump
   sky dam tile sand mud cave loop tube hut shed tent stall store mall stable roof barn]]):gmatch('%a+') do nameWords[w] = true end
 -- Words that end like a pattern without being one
 for w in ([[design assign frigate silicone powerplant outpost compost alpine spine cloak soak napalm unsafe cabin
@@ -83,7 +97,8 @@ for w in ([[design assign frigate silicone powerplant outpost compost alpine spi
 -- Words that contain a pattern without being one, and what they mean instead
 local otherWords = { ambush='', clamp='', driver='', drivers='', rocket='', sprocket='', broad='', roadster='', playground='', fairground='',
   campground='', caterpillar='', swallow='', fiberglass='', treehouse='house', glasshouse='house', roadhouse='house', watertower='tower', watertank='tower' }
-local protectedParts = {'bridge','tunnel','overpass','viaduct','terrain','invisible','blocker','boundary','collision'}
+local hiddenParts = {'invisible','boundary'}
+local bridgeParts = {'bridge','tunnel','overpass','viaduct'}
 local function matchWord(name, pattern)
   local function endsWith(word) return nameWords[word] ~= false and word:sub(-#pattern) == pattern end
   if not name:find(pattern,1,true) then return false end
@@ -102,7 +117,7 @@ local function cleanName(t)
   -- 'street' contains 'tree'; some pairs of words mean something else than their parts
   t = t:gsub('street','strt'):gsub('power[_%- ]plant','powerplant'):gsub('treatment[_%- ]plant','powerplant')
     :gsub('tree[_%- ]house','house'):gsub('water[_%- ]tower','tower'):gsub('water[_%- ]tank','tower')
-  if lightShellName(t) then t = t:gsub('off[_%- ]?road','offtrail') end
+    :gsub('off[_%- ]?road','offtrail'):gsub('tree[_%- ]pot','planter'):gsub('dragstrip[_%- ]tree','traffic_light')
   return (t:gsub('%a+',otherWords))
 end
 
@@ -137,12 +152,23 @@ local matchesOf = remember(function(text)
   return matches
 end)
 
--- Extents are optional. They rule out categories the object is too large for.
+-- Can an object of this size be one of these at all?
+local function fits(c, dx, dy, dz)
+  local depth, widest = min(dx,dy), max(dx,dy)
+  if c.maxSize and max(widest,dz) > c.maxSize or c.bulk and depth > c.bulk[1] and dz > c.bulk[2]
+    or c.upright and depth > 3 and depth > dz*.8 then return false end
+  if c.least and (c.id == 'billboard' and dz or depth) < c.least then return false end
+  -- A thin upright 'falling_rocks' or 'narrow_bridge' is a road sign about it.
+  if (c.massive or c.thick) and depth < .4 and dz > 1 and widest < 10 then return false end
+  if c.id == 'structure' and depth < .4 and widest < 4 then return false end -- the sign of a garage
+  -- 'track_marshal_tower' and 'runway_shed' are not pieces of ground.
+  return not (c.low and dz > 3 and dz > .5*depth)
+end
+
+-- Extents are optional. They rule out categories the object is too large or small for.
 local function matchText(text, dx, dy, dz)
-  local depth = dx and min(dx,dy)
   for _, c in ipairs(matchesOf(text)) do
-    if not depth or not (c.maxSize and max(dx,dy,dz) > c.maxSize or c.bulk and depth > c.bulk[1] and dz > c.bulk[2]
-        or c.upright and depth > 3 and depth > dz*.8) then return c end
+    if not dx or fits(c,dx,dy,dz) then return c end
   end
 end
 
@@ -151,10 +177,13 @@ local partsOf = remember(function(name)
   path, given = (path or name):gsub('\\','/'):gsub('^/?[Ll]evels/[^/]+/','/'), given or ''
   local folders, file = path:match('^(.*)/([^/]*)$')
   local parts = {file=file or path, folders={}, given=given:find('%S') and given}
-  -- Never open up a bridge or tunnel because one of its parts is called a wall.
+  -- The wall of a bridge or tunnel is as strong as the rest of it.
   local context = ((folders or '')..' '..given):lower()
-  for _, word in ipairs(protectedParts) do
-    if context:find(word,1,true) then parts.protected = true end
+  for _, word in ipairs(bridgeParts) do
+    if context:find(word,1,true) then parts.partOf = 'bridge' end
+  end
+  for _, word in ipairs(hiddenParts) do
+    if context:find(word,1,true) then parts.partOf = 'hidden' end
   end
   while folders and folders ~= '' do
     local rest, folder = folders:match('^(.*)/([^/]*)$')
@@ -167,7 +196,8 @@ end)
 local function folderCategory(parts, dx, dy, dz)
   for _, folder in ipairs(parts.folders) do
     local c = matchText(folder,dx,dy,dz)
-    if c then return c end
+    -- The folder of the buildings also holds their pipes, doors, flags and air conditioners.
+    if c and not (dx and c.structure and (min(dx,dy) < .8 or dx*dy*dz < 8)) then return c end
   end
 end
 
@@ -177,8 +207,13 @@ end
 function matchCategory(name, dx, dy, dz)
   local parts = partsOf(name)
   local cat = matchText(parts.file,dx,dy,dz)
+  if cat and dx and min(dx,dy) < .6 and (cat.trunk or cat.massive or cat.id == 'rock') then
+    -- Road signs named after what they warn of
+    local around = folderCategory(parts,dx,dy,dz)
+    if around and around.id == 'sign' then return around end
+  end
   if cat and cat.structure then
-    if parts.protected then return categoriesById.excluded end
+    if parts.partOf then return categoriesById[parts.partOf] end
   elseif cat and cat.id == 'pole' and dz and dz <= 3.2 then
     -- '/fences/post_a' is a fence post, not a lamp post.
     local around = folderCategory(parts,dx,dy,dz)
@@ -200,6 +235,7 @@ local construction = {
   barrier = {yield=.14, transfer=.38},
   glass = {yield=0, transfer=.95, fragment='glassShard'},
   building = {yield=.12, transfer=.42},
+  ground = {yield=.12, transfer=.35, fragment='masonryChip'},
 }
 
 local function materialFor(cat, file)
@@ -207,6 +243,7 @@ local function materialFor(cat, file)
   if id == 'guardrail' then return construction.rail end
   if id == 'concrete_barrier' then return construction.barrier end
   if id == 'glass' then return construction.glass end
+  if cat.massive then return construction.ground end
   if id == 'fence' then
     if file:find('chain',1,true) or file:find('wire',1,true) or file:find('mesh',1,true) then return construction.wire end
     if file:find('wood',1,true) or file:find('picket',1,true) or file:find('timber',1,true) then return construction.timber end
@@ -230,11 +267,16 @@ local function computeEnergy(cat, dx, dy, dz)
   elseif cat.scale == 'length' then
     e = cat.energy * clamp(maxH / (cat.ref or 4), 0.5, 4)
   elseif cat.scale == 'volume' then
-    e = max(cat.min or 0, (cat.perM3 or 30000) * dx * dy * dz)
+    local volume = dx * dy * dz
+    local least = cat.solid and max(3000, min(cat.min, cat.solid * volume)) or cat.min or 0
+    e = max(least, (cat.perM3 or 30000) * volume)
     if cat.maxE then e = min(e, cat.maxE) end
+  elseif cat.scale == 'area' then
+    e = max(cat.min, cat.perM2 * dx * dy)
   else
     e = cat.energy or 10000
   end
+  e = min(e, MOST)
   local o = settings.categoryOverrides and settings.categoryOverrides[cat.id]
   if type(o) == 'table' then
     if type(o.energy) == 'number' then e = o.energy end
@@ -243,10 +285,12 @@ local function computeEnergy(cat, dx, dy, dz)
   return e
 end
 
--- returns category table + base break energy, or nil to ignore the object
+-- Returns the category and the base break energy, or nil and the reason why the object
+-- cannot break. Last, whether only its size decided, because its name says nothing.
 local function classify(name, dx, dy, dz)
   local cat = matchCategory(name or '', dx, dy, dz)
-  if cat and cat.excluded then return nil end
+  if cat and cat.excluded then return nil, 'invisible' end
+  local guessed = not cat
   if not cat then
     local maxH = max(dx, dy)
     local maxD = max(maxH, dz)
@@ -255,23 +299,25 @@ local function classify(name, dx, dy, dz)
       cat = genericSmall
     elseif maxD < 3.5 and vol < 4 then
       cat = (dz > 1.8 * max(maxH, 0.1)) and genericTall or genericMedium
-    elseif maxH < 2.5 and dz > 2.3 * maxH and dz < 20 then
+    elseif maxH < 2.5 and dz > 2.3 * maxH and dz < 40 or min(dx, dy) < .6 and dz > 1.8 * maxH then
       cat = genericTall -- some kind of post or column, not a small house
-    elseif maxH < 12 and dz < 8 then
-      cat = genericStructure
+    elseif min(dx, dy) < .6 and maxH < 8 and dz < 8 then
+      cat = genericMedium -- a panel, a board, a stretch of cable
+    elseif maxH < 12 and dz < 8 or dz < 2.5 and min(dx, dy) < 1.5 then
+      cat = genericStructure -- also long and thin: a pipe, a kerb, letters on a front
     elseif dz >= 2.5 then
       cat = genericLarge -- big buildings: only very heavy machines get through
     else
-      return nil
+      cat = categoriesById.ground -- wide and flat
     end
   end
-  if cat.structure and not settings.affectStructures then return nil end
+  if cat.structure and not settings.affectStructures then return nil, 'switched off' end
   local o = settings.categoryOverrides and settings.categoryOverrides[cat.id]
-  if type(o) == 'table' and o.disabled then return nil end
-  return cat, computeEnergy(cat, dx, dy, dz)
+  if type(o) == 'table' and o.disabled then return nil, 'switched off' end
+  return cat, computeEnergy(cat, dx, dy, dz), guessed
 end
 
 DW.categoriesById, DW.lightShellName, DW.matchCategory, DW.construction, DW.materialFor =
   categoriesById, lightShellName, matchCategory, construction, materialFor
-DW.computeEnergy, DW.classify = computeEnergy, classify
+DW.computeEnergy, DW.classify, DW.MOST_ENERGY = computeEnergy, classify, MOST
 end

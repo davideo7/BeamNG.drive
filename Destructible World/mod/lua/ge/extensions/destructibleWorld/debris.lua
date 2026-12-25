@@ -106,6 +106,16 @@ local function place(d, world)
   local foot = d.root or d.pivot
   local lift = clamp(.4*d.h, .3, 4)
   local g = world.surface({ x = foot.x, y = foot.y, z = d.zmin0+lift-2 }, nil)
+  -- Nothing right below it, as under a bridge: it comes down that much further.
+  if g and g < d.zmin0-.5 and g > d.zmin0-150 then
+    if d.kind == 'crumble' then
+      d.sinkDepth = d.sinkDepth+d.zmin0-g
+      d.sinkDur = max(d.sinkDur, 1.2*sqrt(2*d.sinkDepth/G))
+    elseif d.kind == 'rise' then
+      d.pivot = { x = d.pivot.x, y = d.pivot.y, z = d.pivot.z+g-d.zmin0 }
+      d.zmin0 = g
+    end
+  end
   if not g or g < d.zmin0 or g > d.zmin0+lift+.01 then g = d.zmin0 end
   if d.kind == 'shove' or d.kind == 'fling' then
     d.groundZ, d.ground0, d.embed = g, g, g-d.zmin0

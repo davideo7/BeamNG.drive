@@ -10,8 +10,8 @@ local M = DW.api
 local settings, warnOnce, effects = DW.settings, DW.warnOnce, DW.effects
 local V, P, add, sub, dot, cross, len, norm, flat, clamp, UP, rotate, sweptOBB, construction, getFieldStr, setPose =
   DW.V, DW.P, DW.add, DW.sub, DW.dot, DW.cross, DW.len, DW.norm, DW.flat, DW.clamp, DW.UP, DW.rotate, DW.sweptOBB, DW.construction, DW.getFieldStr, DW.setPose
-local setHidden, setPosition, deleteObj, reloadCollision, notify, editorActive, gridInsert, gridQuery, makeStaticRecord =
-  DW.setHidden, DW.setPosition, DW.deleteObj, DW.reloadCollision, DW.notify, DW.editorActive, DW.gridInsert, DW.gridQuery, DW.makeStaticRecord
+local setHidden, setPosition, deleteObj, reloadCollision, notify, editorActive, gridQuery =
+  DW.setHidden, DW.setPosition, DW.deleteObj, DW.reloadCollision, DW.notify, DW.editorActive, DW.gridQuery
 local ensureFootprint, forestQuery, removeForestItem, restoreForestItem, spawnClone, removeDebris, fractureHeight =
   DW.ensureFootprint, DW.forestQuery, DW.removeForestItem, DW.restoreForestItem, DW.spawnClone, DW.removeDebris, DW.fractureHeight
 local measureFractureRadius, startDebris, strength, recordBreak = DW.measureFractureRadius, DW.startDebris, DW.strength, DW.recordBreak
@@ -55,6 +55,8 @@ end
 
 local function breakObject(rec, dir, speed, push, vehicleId, hitPoint, treeMode)
   if rec.broken or strength(rec) == INF then return end
+  rec.dropped = treeMode == 'drop'
+  if rec.dropped then treeMode = 'uproot' end
   local fp=ensureFootprint(rec)
   if rec.cat.trunk then
     rec.treeFailure,rec.impactPoint=treeMode or 'snap',hitPoint
@@ -84,6 +86,7 @@ local function breakObject(rec, dir, speed, push, vehicleId, hitPoint, treeMode)
   DW.brokenList[#DW.brokenList + 1] = rec
   DW.stats.broken = DW.stats.broken + 1
   if rec.collidable ~= false then DW.collisionDirty = true end
+  DW.lostSupport(rec, dir, vehicleId)
   -- The object is already gone from the world, so a debris failure must not undo the break.
   local before = #DW.debrisList
   local ok, err = pcall(startDebris, rec, dir, speed, push)
@@ -93,7 +96,7 @@ local function breakObject(rec, dir, speed, push, vehicleId, hitPoint, treeMode)
   ok, err = pcall(recordBreak, rec, vehicleId, speed)
   if not ok then warnOnce('statistics', 'Could not count a broken object: %s', tostring(err)) end
   effects.broke(rec, hitPoint, speed, settings)
-  if rec.cat.structure and rec.energy > 300000 then
+  if (rec.cat.structure or rec.cat.id == 'bridge') and rec.energy > 300000 and not rec.dropped then
     notify('Structure collapsed!')
   end
   return true
@@ -129,6 +132,8 @@ end
 
 local function loadScenery(rec, fields, sampleWind, elapsed, canBreak)
   if rec.windPass == DW.windPass or rec.broken or rec.unbreakable or not windCategories[rec.cat.id] then return false end
+  -- At the limit of the strength scale, which says how hard to hit it, not what wind it stands.
+  if rec.cat.structure and rec.energy >= DW.MOST_ENERGY then return false end
   rec.windPass = DW.windPass
   local full = strength(rec)
   if full == INF then return false end
@@ -282,11 +287,7 @@ do
       if rec.unlisted then
         -- The level was scanned while this object had no collision.
         rec.unlisted = nil
-        local ok, new = pcall(makeStaticRecord, obj)
-        if ok and new and settings.affectStatics then
-          gridInsert(new, new.wmin.x, new.wmin.y, new.wmax.x, new.wmax.y)
-          DW.staticCount = DW.staticCount + 1
-        end
+        if settings.affectStatics then DW.addStatic(obj) end
       end
       rec.broken, rec.leaning, rec.repairing = false, false, nil
     end
@@ -331,6 +332,7 @@ do
     for _, d in ipairs(DW.debrisList) do removeDebris(d) end
     DW.debrisList = {}
     pcall(DW.breakup.clear)
+    DW.clearSupport()
     effects.clear()
     local queue, waiting = {}, {}
     for _, list in ipairs({ DW.brokenList, DW.damagedList, DW.repairList }) do

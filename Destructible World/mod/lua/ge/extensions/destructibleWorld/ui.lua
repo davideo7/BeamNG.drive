@@ -196,6 +196,12 @@ local function drawInspector()
     wrapped(info.verdict)
     if info.advice then wrapped(info.advice) end
     if info.breakable then
+      if not info.protected and info.strength then
+        if button('Demolish', 'Breaks it at once, however strong it is. There is a key for this under Options, Controls, Bindings, Gameplay.') then
+          M.demolish(inspectMode.id); inspectIn = 0
+        end
+        call('SameLine')
+      end
       if info.protected then
         if button('Let this kind break again') then M.setProtected(info.shape, false); inspectIn = 0 end
       elseif button('Never break this kind', 'Every object with this shape file stays whole, on all levels. Good for things the mod mistakes for something weak.') then
@@ -238,6 +244,17 @@ local function drawAdvanced()
   call('Separator')
   text(string.format('Breakable static objects: %d', DW.staticCount))
   text(string.format('Forest: %s', DW.forestData and (DW.forestMode or 'ready') or 'none found'))
+  local report = DW.levelReport
+  if button('Check this level', 'Counts what can break on this level, and lists everything that cannot, with the reason, in '..DW.REPORT_PATH..' in your user folder.') then
+    report = M.checkLevel()
+  end
+  if report then
+    text(string.format('Objects that break: %d of %d', report.breakable, report.objects))
+    if report.attached > 0 then text(string.format('    %d more fall with what carries them', report.attached)) end
+    text(string.format('Forest items that break: %d of %d', report.forestBreakable, report.forest))
+    for reason, n in pairs(report.reasons) do text(string.format('    Not breakable, %s: %d', reason, n)) end
+    if report.scenery[1] then wrapped('Not made of objects, so it stays: '..table.concat(report.scenery, ', ')..'.') end
+  end
   if button('Re-scan level', 'Repairs everything and looks for breakable objects again.') then M.reindex() end
   call('SameLine')
   if button('Reset settings', 'Back to the defaults. Protected objects stay protected.') then M.resetSettings() end
@@ -333,6 +350,7 @@ function M.onRegisterQuickAccessMenus()
       core_quickAccess.addEntry(item)
     end
     add('/root/playerVehicle/', 'Breakable world', 'menu', 'settings', menu)
+    add(menu, 'Demolish what I look at', 'demolish', 'play', M.demolish)
     add(menu, 'Undo last crash', 'undo', 'play', M.undoLastBreak)
     add(menu, 'Repair nearby', 'nearby', 'play', M.repairNearby)
     add(menu, 'Repair world', 'repair', 'play', M.resetWorld)
